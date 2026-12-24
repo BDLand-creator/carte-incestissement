@@ -9,6 +9,7 @@ import {
   schemaProduit,
   supprimerProduit,
 } from "#catalogue/produits.ts";
+import { lireFiche } from "#catalogue/cartes.ts";
 import {
   choisirSourceValeur,
   creerProduitRelie,
@@ -24,12 +25,14 @@ import {
   supprimerPossession,
 } from "#collection/possessions.ts";
 import { lire } from "#core/saisie.ts";
+import type { LangueCarte, Licence } from "#core/types.ts";
 import { base } from "#db/client.ts";
-import { relever, releverProduit } from "#prix/automatique.ts";
+import { choisirImage, illustrer } from "#images/choix.ts";
+import { actualiserImages } from "#images/index.ts";
+import { erreursDe, guideEnCache, relever, releverProduit, resumer } from "#prix/automatique.ts";
 import { enregistrerReleve, schemaReleve, supprimerReleve } from "#prix/releves.ts";
 import { enregistrerReglages, schemaReglages } from "#reglages/reglages.ts";
-import { lireCarte, type LangueCarte } from "#sources/tcgdex.ts";
-import { typeDeCategorie } from "#sources/cardmarket.ts";
+import { LICENCES_CARDMARKET, typeDeCategorie } from "#sources/cardmarket.ts";
 import { ErreurSource } from "#sources/telechargement.ts";
 import type { Identifiants } from "#db/schema.ts";
 import type { EtatFormulaire } from "#ui/Formulaire.tsx";
@@ -38,6 +41,13 @@ const champs = (d: FormData) => Object.fromEntries([...d].filter(([, v]) => type
 const actualiser = () => revalidatePath("/", "layout");
 const DISPARU = { erreurs: { general: "Cet élément n'existe plus. Recharge la page." } };
 
+async function mettreImage(id: number, imageFiche: string | null = null) {
+  const p = lireProduit(base(), id)!;
+  await illustrer(base(), p, imageFiche);
+  // La première liste d'images d'une licence prend quelques minutes : on n'attend pas.
+  void actualiserImages(base(), p.licence);
+}
+
 /** id null : création. */
 export async function actionProduit(id: number | null, _: EtatFormulaire, d: FormData): Promise<EtatFormulaire> {
   const saisie = lire(schemaProduit, champs(d));
@@ -45,6 +55,7 @@ export async function actionProduit(id: number | null, _: EtatFormulaire, d: For
   if (id !== null && !lireProduit(base(), id)) return DISPARU;
   const r = id === null ? creerProduit(base(), saisie.valeur) : modifierProduit(base(), id, saisie.valeur);
   if (!r.ok) return r;
+  if (id === null) await mettreImage(r.valeur);
   actualiser();
   redirect(`/produits/${r.valeur}`);
 }
@@ -121,11 +132,12 @@ export async function actionImport(d: FormData): Promise<ResultatImport> {
 }
 
 /** Relie un produit existant, ou en crée un à partir de `saisie`. */
-function enregistrerLien(
+async function enregistrerLien(
   relierA: number | null,
   ids: Identifiants,
   saisie: Record<string, string>,
-): EtatFormulaire & { id?: number } {
+  image: string | null = null,
+): Promise<EtatFormulaire & { id?: number }> {
   let id = relierA;
   if (id !== null) {
     if (!lireProduit(base(), id)) return DISPARU;
@@ -138,6 +150,7 @@ function enregistrerLien(
     id = r.valeur;
   }
   releverProduit(base(), id);
+  await mettreImage(id, image);
   actualiser();
   return { id };
 }
@@ -149,7 +162,7 @@ export async function actionChoisirScelle(
 ): Promise<EtatFormulaire> {
   const e = lireEntree(base(), idCardmarket);
   if (!e) return DISPARU;
-  const r = enregistrerLien(
+  const r = await enregistrerLien(
     relierA,
     { cardmarket: { id: e.id, etat: "scelle", serie: "normal" } },
     { nom: e.nom, licence: e.licence, type: typeDeCategorie(e.categorie), langue },
@@ -159,34 +172,37 @@ export async function actionChoisirScelle(
 }
 
 export async function actionChoisirCarte(
-  idTcgdex: string,
-  version: number,
+  licence: Licence,
+  idCarte: string,
+  cle: string,
   langue: LangueCarte,
   relierA: number | null,
 ): Promise<EtatFormulaire> {
+  if (!LICENCES_CARDMARKET.includes(licence)) return DISPARU;
   let carte;
   try {
-    carte = await lireCarte(idTcgdex, langue);
+    carte = await lireFiche(base(), licence, idCarte, langue, guideEnCache(licence));
   } catch (e) {
     if (e instanceof ErreurSource) return { erreurs: { general: e.message } };
     throw e;
   }
-  const v = carte?.versions[version];
+  const v = carte?.versions.find((x) => x.cle === cle);
   if (!carte || !v) return DISPARU;
-  const r = enregistrerLien(
+  const r = await enregistrerLien(
     relierA,
-    { tcgdex: carte.id, ...(v.lien ? { cardmarket: v.lien } : {}) },
-    {
-      nom: v.courante ? carte.nom : `${carte.nom} (${v.libelle})`,
-      extension: carte.extension,
-      licence: "pokemon",
-      type: "carte",
-      langue,
-      dateSortie: carte.dateSortie ?? "",
-    },
+    { ...carte.ids, ...(v.lien ? { cardmarket: v.lien } : {}) },
+    { nom: v.nom, extension: v.extension, licence, type: "carte", langue, dateSortie: carte.dateSortie ?? "" },
+    carte.image,
   );
   if (r.erreurs) return r;
   redirect(`/produits/${r.id}`);
+}
+
+/** url vide : retirer l'image. */
+export async function actionImage(produitId: number, url: string): Promise<EtatFormulaire> {
+  if (!choisirImage(base(), produitId, url)) return DISPARU;
+  actualiser();
+  redirect(`/produits/${produitId}`);
 }
 
 export async function actionDelier(produitId: number) {
@@ -205,9 +221,12 @@ export async function actionSourceValeur(produitId: number, _: EtatFormulaire, d
   return { message: "Choix enregistré" };
 }
 
-export async function actionRelever(): Promise<EtatFormulaire> {
-  const p = await relever(base());
+/** licence null : relevé du jour des licences suivies. Sinon, catalogue complet de cette licence. */
+export async function actionRelever(licence: Licence | null): Promise<EtatFormulaire> {
+  if (licence !== null && !LICENCES_CARDMARKET.includes(licence)) return DISPARU;
+  const passages = await relever(base(), undefined, licence ? { licences: [licence], complet: true } : {});
   actualiser();
-  if (p?.erreur) return { erreurs: { general: p.erreur } };
-  return { message: p ? `${p.misAJour} prix mis à jour` : "Rien de nouveau chez Cardmarket" };
+  const erreurs = erreursDe(passages);
+  if (erreurs.length) return { erreurs: { general: erreurs.join(". ") } };
+  return { message: resumer(passages) ?? "Rien de nouveau chez Cardmarket" };
 }

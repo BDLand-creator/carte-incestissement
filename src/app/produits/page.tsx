@@ -4,6 +4,7 @@ import { listerProduits } from "#catalogue/produits.ts";
 import { LANGUES, LICENCES, TYPES } from "#core/types.ts";
 import { base } from "#db/client.ts";
 import { Filtres, lireFiltres } from "#ui/Filtres.tsx";
+import { Vignette } from "#ui/Vignette.tsx";
 
 export const metadata: Metadata = { title: "Produits" };
 
@@ -39,8 +40,13 @@ export default async function Produits({ searchParams }: PageProps<"/produits">)
               {produits.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <Link href={`/produits/${p.id}`}>{p.nom}</Link>
-                    {p.extension && <small>{p.extension}</small>}
+                    <div className="avec-image">
+                      <Vignette url={p.image} />
+                      <span>
+                        <Link href={`/produits/${p.id}`}>{p.nom}</Link>
+                        {p.extension && <small>{p.extension}</small>}
+                      </span>
+                    </div>
                   </td>
                   <td>{LICENCES[p.licence]}</td>
                   <td>{TYPES[p.type]}</td>

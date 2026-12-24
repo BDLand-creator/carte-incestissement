@@ -15,6 +15,13 @@
       "when": 1798127409128,
       "tag": "0001_import_cardmarket",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798128758000,
+      "tag": "0002_autres_licences",
+      "breakpoints": true
     }
   ]
 }

@@ -1,33 +1,56 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { actionChoisirScelle, actionRelever } from "#app/actions.ts";
-import { catalogueVide, chercherCatalogue } from "#catalogue/liens.ts";
+import { rechercher } from "#catalogue/cartes.ts";
+import { chercherCatalogue } from "#catalogue/liens.ts";
 import { afficherEuros } from "#core/argent.ts";
-import { afficherDate } from "#core/dates.ts";
+import { afficherDate, aujourdhui } from "#core/dates.ts";
+import { LICENCES, type LangueCarte, type Licence } from "#core/types.ts";
 import { base } from "#db/client.ts";
-import { etatReleves } from "#prix/automatique.ts";
-import { chercherCartes, type LangueCarte } from "#sources/tcgdex.ts";
+import { datePrix } from "#prix/automatique.ts";
+import { aSesCartes, LICENCES_CARDMARKET } from "#sources/cardmarket.ts";
 import { ErreurSource } from "#sources/telechargement.ts";
 import { Inconnu } from "#ui/Affichage.tsx";
 import { BoutonAction } from "#ui/BoutonAction.tsx";
 import { LANGUES_CARTES, lireRecherche } from "#ui/recherche.ts";
+import { Vignette } from "#ui/Vignette.tsx";
 
-export const metadata: Metadata = { title: "Catalogue Pokémon" };
+export const metadata: Metadata = { title: "Catalogue" };
+
+const AIDES: Partial<Record<Licence, string>> = {
+  pokemon: "cherche le nom dans la langue choisie, avec le numéro si tu l'as, par exemple « Dracaufeu 199 »",
+  magic: "cherche le nom dans la langue choisie, avec le numéro si tu l'as, par exemple « Foudre 117 »",
+  yugioh: "cherche le nom français ou anglais. En japonais, cherche le nom anglais",
+  "one-piece": "cherche le numéro ou le nom anglais, par exemple « OP01-001 » ou « Zoro »",
+  "dragon-ball": "cherche le numéro ou le nom anglais, par exemple « FB01-139 » ou « Son Goku »",
+};
 
 export default async function Catalogue({ searchParams }: PageProps<"/catalogue">) {
-  const { q, genre, langue, produit } = lireRecherche(await searchParams);
+  const { licence, q, genre, langue, produit } = lireRecherche(await searchParams);
+  const relierA = produit?.id ?? null;
+  const recherche = { licence, q, langue, relierA };
   return (
     <>
       <div>
-        <h1>{produit ? `Relier ${produit.nom}` : "Catalogue Pokémon"}</h1>
+        <h1>{produit ? `Relier ${produit.nom}` : "Catalogue"}</h1>
         <p className="note">
           {produit
             ? "Choisis la fiche Cardmarket dont ce produit suivra le prix."
             : "Choisis un produit : sa fiche est créée et son prix relevé chaque jour."}
         </p>
       </div>
-      <form action="/catalogue" className="filtres" role="search" key={`${q}/${genre}/${langue}`}>
-        {produit && <input type="hidden" name="relier" value={produit.id} />}
+      <form action="/catalogue" className="filtres" role="search" key={`${licence}/${q}/${genre}/${langue}`}>
+        {produit ? (
+          <input type="hidden" name="relier" value={produit.id} />
+        ) : (
+          <select name="licence" defaultValue={licence} aria-label="Licence">
+            {LICENCES_CARDMARKET.map((l) => (
+              <option key={l} value={l}>
+                {LICENCES[l]}
+              </option>
+            ))}
+          </select>
+        )}
         <select name="genre" defaultValue={genre} aria-label="Genre">
           <option value="scelle">Produits scellés</option>
           <option value="carte">Cartes à l&apos;unité</option>
@@ -43,31 +66,39 @@ export default async function Catalogue({ searchParams }: PageProps<"/catalogue"
         <button type="submit">Chercher</button>
       </form>
       <p className="note">
-        Scellé : cherche le nom anglais, par exemple «&nbsp;Surging Sparks Booster Box&nbsp;». Cartes : cherche le nom dans la langue
-        choisie, avec le numéro si tu l&apos;as, par exemple «&nbsp;Dracaufeu 199&nbsp;».
+        Scellé : cherche le nom anglais, par exemple «&nbsp;Booster Box&nbsp;». Cartes {LICENCES[licence]} : {AIDES[licence]}.
       </p>
-      {genre === "scelle" ? (
-        <Scelle q={q} langue={langue} relierA={produit?.id ?? null} />
-      ) : (
-        q && <Cartes q={q} langue={langue} relierA={produit?.id ?? null} />
-      )}
+      <Telechargement licence={licence} />
+      {q && (genre === "scelle" ? <Scelle {...recherche} /> : <Cartes {...recherche} />)}
     </>
   );
 }
 
-type Recherche = { q: string; langue: LangueCarte; relierA: number | null };
-
-function Scelle({ q, langue, relierA }: Recherche) {
-  if (catalogueVide(base()))
+/** Le catalogue d'une licence se télécharge à la demande, puis chaque jour dès qu'elle a un produit. */
+function Telechargement({ licence }: { licence: Licence }) {
+  const date = datePrix(base(), licence);
+  if (date === null)
     return (
       <section className="carte vide">
-        <p>Le catalogue Cardmarket n&apos;est pas encore téléchargé.</p>
-        <BoutonAction action={actionRelever} libelle="Télécharger" attente="Téléchargement…" />
+        <p>Le catalogue {LICENCES[licence]} n&apos;est pas encore téléchargé.</p>
+        <BoutonAction action={actionRelever.bind(null, licence)} libelle="Télécharger" attente="Téléchargement…" />
       </section>
     );
-  if (!q) return null;
-  const { entrees, complet } = chercherCatalogue(base(), q);
-  const { date } = etatReleves(base());
+  if (date >= aujourdhui()) return null;
+  return (
+    <div className="rangee note">
+      Prix et produits du {afficherDate(date)}.
+      <BoutonAction action={actionRelever.bind(null, licence)} libelle="Actualiser" attente="Actualisation…" />
+    </div>
+  );
+}
+
+type Recherche = { licence: Licence; q: string; langue: LangueCarte; relierA: number | null };
+
+function Scelle({ licence, q, langue, relierA }: Recherche) {
+  const date = datePrix(base(), licence);
+  if (!date) return null;
+  const { entrees, complet } = chercherCatalogue(base(), licence, q);
   if (!entrees.length) return <p className="carte vide">Aucun produit scellé trouvé.</p>;
   return (
     <section className="carte">
@@ -103,15 +134,16 @@ function Scelle({ q, langue, relierA }: Recherche) {
           </tbody>
         </table>
       </div>
-      {date && <p className="note">Prix Cardmarket, toutes langues, du {afficherDate(date)}.</p>}
+      <p className="note">Prix Cardmarket, toutes langues, du {afficherDate(date)}.</p>
     </section>
   );
 }
 
-async function Cartes({ q, langue, relierA }: Recherche) {
+async function Cartes({ licence, q, langue, relierA }: Recherche) {
+  if (aSesCartes(licence) && datePrix(base(), licence) === null) return null;
   let r;
   try {
-    r = await chercherCartes(q, langue);
+    r = await rechercher(base(), licence, q, langue);
   } catch (e) {
     if (e instanceof ErreurSource)
       return (
@@ -121,23 +153,42 @@ async function Cartes({ q, langue, relierA }: Recherche) {
       );
     throw e;
   }
-  if (!r.cartes.length) return <p className="carte vide">Aucune carte trouvée.</p>;
-  const suite = new URLSearchParams({ langue, ...(relierA === null ? {} : { relier: String(relierA) }) });
+  const suite = new URLSearchParams({ licence, langue, ...(relierA === null ? {} : { relier: String(relierA) }) });
+  const adresse = (id: string) => `/catalogue/${encodeURIComponent(id)}?${suite}`;
   return (
-    <section className="carte">
-      {!r.complet && <p className="note">Seules les 60 premières cartes sont affichées. Ajoute le numéro.</p>}
-      <ul className="vignettes">
-        {r.cartes.map((c) => (
-          <li key={c.id}>
-            <Link href={`/catalogue/${encodeURIComponent(c.id)}?${suite}`} prefetch={false}>
-              {/* Image servie par TCGdex. */}
-              {c.image ? <img src={c.image} alt="" loading="lazy" width={245} height={337} /> : <span className="sans-image" />}
-              {c.nom} {c.numero}
-            </Link>
-            <small>{c.extension}</small>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      {r.avis && <p className="erreur">{r.avis}</p>}
+      {r.cartes.length === 0 ? (
+        <p className="carte vide">Aucune carte trouvée.</p>
+      ) : (
+        <section className="carte">
+          {!r.complet && <p className="note">Seules les 60 premières cartes sont affichées. Précise ta recherche.</p>}
+          {r.illustre ? (
+            <ul className="vignettes">
+              {r.cartes.map((c) => (
+                <li key={c.id}>
+                  <Link href={adresse(c.id)} prefetch={false}>
+                    <Vignette url={c.image} className="proposee" />
+                    {c.nom}
+                  </Link>
+                  <small>{c.detail}</small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="choix">
+              {r.cartes.map((c) => (
+                <li key={c.id}>
+                  <Link href={adresse(c.id)} prefetch={false}>
+                    {c.nom}
+                  </Link>
+                  <small>{c.detail}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
   );
 }

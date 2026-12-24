@@ -8,10 +8,10 @@ export type LienCardmarket = {
   id: number;
   /** État auquel le prix s'applique : « scelle » pour le scellé, « a-la-piece » pour une carte. */
   etat: Etat;
-  /** Cardmarket donne deux séries de prix par carte : la version normale et la reverse. */
-  serie: "normal" | "reverse";
+  /** Cardmarket donne deux séries de prix par fiche : la version normale, et la reverse (Pokémon) ou la foil. */
+  serie: "normal" | "reverse" | "foil";
 };
-export type Identifiants = { cardmarket?: LienCardmarket; tcgdex?: string };
+export type Identifiants = { cardmarket?: LienCardmarket; tcgdex?: string; scryfall?: string; ygoprodeck?: number };
 
 export const produit = sqliteTable(
   "produit",
@@ -29,6 +29,8 @@ export const produit = sqliteTable(
       .notNull()
       .default({}),
     sourceValeur: text("source_valeur", { enum: cles(SOURCES_VALEUR) }).notNull().default("cardmarket"),
+    /** Adresse d'origine de l'image. null : pas encore cherchée. Vide : retirée par l'utilisateur. */
+    image: text("image"),
   },
   (t) => [uniqueIndex("produit_unique").on(t.nom, t.licence, t.extension, t.type, t.langue)],
 );
@@ -116,14 +118,45 @@ export const reglage = sqliteTable("reglage", {
   emballage: integer("emballage"),
 });
 
-/** Produits scellés du catalogue Cardmarket, avec leur dernier prix connu. */
-export const catalogueCardmarket = sqliteTable("catalogue_cardmarket", {
+/** Catalogue Cardmarket : le scellé, et les cartes des licences qui n'ont pas d'autre source de fiches. */
+export const catalogueCardmarket = sqliteTable(
+  "catalogue_cardmarket",
+  {
+    id: integer("id").primaryKey(),
+    licence: text("licence", { enum: cles(LICENCES) }).notNull(),
+    genre: text("genre", { enum: ["scelle", "carte"] }).notNull().default("scelle"),
+    nom: text("nom").notNull(),
+    categorie: text("categorie").notNull(),
+    /** Numéro d'extension. Cardmarket ne publie pas son nom. */
+    extension: integer("extension"),
+    /** Dernier prix connu, tenu à jour pour le scellé seulement. */
+    tendance: integer("tendance"),
+    prixBas: integer("prix_bas"),
+  },
+  (t) => [index("catalogue_nom").on(t.licence, t.genre, t.nom)],
+);
+
+/** Images proposées par TCGCSV : le scellé, et les cartes numérotées. */
+export const catalogueImage = sqliteTable(
+  "catalogue_image",
+  {
+    id: integer("id").primaryKey(),
+    licence: text("licence", { enum: cles(LICENCES) }).notNull(),
+    groupe: integer("groupe").notNull(),
+    nomGroupe: text("nom_groupe").notNull(),
+    nom: text("nom").notNull(),
+    /** Numéro de la carte, null pour le scellé. */
+    numero: text("numero"),
+    japonais: integer("japonais", { mode: "boolean" }).notNull(),
+    url: text("url").notNull(),
+  },
+  (t) => [index("image_numero").on(t.licence, t.numero), index("image_groupe").on(t.groupe)],
+);
+
+/** Version déjà lue de chaque groupe de TCGCSV. */
+export const groupeImage = sqliteTable("groupe_image", {
   id: integer("id").primaryKey(),
-  licence: text("licence", { enum: cles(LICENCES) }).notNull(),
-  nom: text("nom").notNull(),
-  categorie: text("categorie").notNull(),
-  tendance: integer("tendance"),
-  prixBas: integer("prix_bas"),
+  version: text("version").notNull(),
 });
 
 /** Dernière version intégrée de chaque fichier téléchargé. */
@@ -139,6 +172,8 @@ export const passage = sqliteTable("passage", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   /** Date et heure ISO. */
   moment: text("moment").notNull(),
+  /** null pour les relevés d'avant l'étape 3, tous Pokémon. */
+  licence: text("licence", { enum: cles(LICENCES) }),
   dateFichier: text("date_fichier"),
   misAJour: integer("mis_a_jour").notNull().default(0),
   sansPrix: integer("sans_prix").notNull().default(0),

@@ -2,19 +2,21 @@ import { and, eq } from "drizzle-orm";
 import { SOURCE_CARDMARKET } from "../core/calculs.ts";
 import type { Lecture } from "../core/saisie.ts";
 import { sansAccents } from "../core/texte.ts";
-import type { SourceValeur } from "../core/types.ts";
+import type { Licence, SourceValeur } from "../core/types.ts";
 import type { Db } from "../db/client.ts";
 import { catalogueCardmarket, produit, relevePrix, type Identifiants } from "../db/schema.ts";
 import { creerProduit, lireProduit, trouverIdentique, type SaisieProduit } from "./produits.ts";
 
 const LIMITE = 100;
 
-export function chercherCatalogue(db: Db, q: string) {
+/** Produits scellés d'une licence. */
+export function chercherCatalogue(db: Db, licence: Licence, q: string) {
   const mots = sansAccents(q).split(/\s+/).filter(Boolean);
   if (!mots.length) return { complet: true, entrees: [] };
   const trouves = db
     .select()
     .from(catalogueCardmarket)
+    .where(and(eq(catalogueCardmarket.licence, licence), eq(catalogueCardmarket.genre, "scelle")))
     .all()
     .filter((e) => {
       const nom = sansAccents(e.nom);
@@ -27,9 +29,6 @@ export function chercherCatalogue(db: Db, q: string) {
 
 export const lireEntree = (db: Db, id: number) =>
   db.select().from(catalogueCardmarket).where(eq(catalogueCardmarket.id, id)).get();
-
-export const catalogueVide = (db: Db) =>
-  db.select({ id: catalogueCardmarket.id }).from(catalogueCardmarket).limit(1).get() === undefined;
 
 const memeLien = (a: Identifiants, b: Identifiants) =>
   a.cardmarket?.id === b.cardmarket?.id && a.cardmarket?.serie === b.cardmarket?.serie;

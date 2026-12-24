@@ -11,6 +11,8 @@ import { Repartition } from "#ui/Repartition.tsx";
 export default function TableauDeBord() {
   const s = synthese(base(), aujourdhui());
   const releves = etatReleves(base());
+  // La plus ancienne : aucun prix affiché n'est plus vieux que cette date.
+  const datePrix = releves.licences.flatMap((l) => (l.relies > 0 && l.date) || []).sort()[0];
 
   if (s.lignes === 0)
     return (
@@ -34,15 +36,15 @@ export default function TableauDeBord() {
     <>
       <div>
         <h1>Tableau de bord</h1>
-        {releves.date && releves.relies > 0 && (
+        {datePrix && releves.licences.some((l) => l.relies > 0) && (
           <p className="note">
-            Prix Cardmarket du {afficherDate(releves.date)}. <Link href="/releves">Voir les relevés</Link>
+            Prix Cardmarket du {afficherDate(datePrix)}. <Link href="/releves">Voir les relevés</Link>
           </p>
         )}
       </div>
-      {releves.erreur && (
+      {releves.erreurs.length > 0 && (
         <p className="erreur" role="alert">
-          Le dernier relevé a échoué : {releves.erreur}. <Link href="/releves">Réessayer</Link>
+          Le dernier relevé a échoué. {releves.erreurs.join(". ")}. <Link href="/releves">Réessayer</Link>
         </p>
       )}
 

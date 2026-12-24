@@ -2,7 +2,7 @@
 
 Application personnelle pour enregistrer une collection de cartes à collectionner et de Lego (surtout du scellé), suivre sa valeur et recevoir une alerte email quand les prix bougent. Marchés visés : France et Espagne.
 
-> **État : étape 2 sur 8 terminée.** La collection, le tableau de bord, le CSV et le relevé quotidien des prix Pokémon fonctionnent. Le reste de ce document décrit ce qui est prévu.
+> **État : étape 3 sur 8 terminée.** La collection, le tableau de bord, le CSV et le relevé quotidien des prix fonctionnent pour Pokémon, One Piece, Yu-Gi-Oh!, Magic et Dragon Ball Fusion World. Le reste de ce document décrit ce qui est prévu.
 
 ## Démarrer
 
@@ -26,12 +26,22 @@ L'appli s'ouvre sur <http://127.0.0.1:3000>. Elle n'a pas de mot de passe et n'e
 | `npm run typecheck` | Vérifie les types |
 | `npm run db:generate` | Crée la migration après une modification du schéma. Elle s'applique au démarrage suivant |
 
-**Sauvegarde** : toutes les données sont dans le dossier `data/`, exclu du dépôt. Arrête l'appli, puis copie ce dossier. L'export CSV contient la collection, mais ni l'historique des prix, ni les liens vers Cardmarket. Le sous-dossier `data/cache/` se retélécharge tout seul.
+**Sauvegarde** : toutes les données sont dans le dossier `data/`, exclu du dépôt. Arrête l'appli, puis copie ce dossier. L'export CSV contient la collection, mais ni l'historique des prix, ni les liens vers Cardmarket, ni les images choisies. Les sous-dossiers `data/cache/` et `data/images/` se retéléchargent tout seuls.
 
-## Relevé quotidien (Pokémon)
+## Relevé quotidien
 
-1. Dans **Catalogue**, cherche un produit scellé (nom anglais) ou une carte (nom dans sa langue), puis choisis-le. Sa fiche est créée et reliée à Cardmarket. Un produit déjà créé se relie depuis sa fiche.
-2. L'appli relève les prix à son lancement, puis vérifie toutes les heures si ceux du jour sont parus. La page **Relevés** montre le résultat et les erreurs.
+1. Dans **Catalogue**, choisis la licence. La première fois, clique sur **Télécharger**.
+2. Cherche un produit scellé (nom anglais) ou une carte, puis choisis-le. Sa fiche est créée et reliée à Cardmarket. Un produit déjà créé se relie depuis sa fiche.
+3. L'appli relève les prix à son lancement, puis vérifie toutes les heures si ceux du jour sont parus. La page **Relevés** montre le résultat et les erreurs.
+
+| Licence | Chercher une carte par | Versions proposées |
+|---|---|---|
+| Pokémon | nom dans sa langue, numéro | normale, reverse, etc. |
+| Magic | nom dans sa langue, numéro | normale, foil |
+| Yu-Gi-Oh! | nom français ou anglais | une par fiche Cardmarket, sans rareté |
+| One Piece, Dragon Ball | numéro ou nom anglais | une par fiche Cardmarket, sans le nom de l'illustration |
+
+Une licence n'est relevée que si elle a au moins un produit : ses fichiers pèsent de 3 à 27 Mo par jour.
 
 Cardmarket ne publie que les prix du jour : un jour sans relevé ne se rattrape pas. Pour ne pas dépendre de l'ouverture de l'appli, programme la commande une fois par jour.
 
@@ -51,6 +61,23 @@ schtasks /create /tn "Releve collection" /sc daily /st 09:00 /tr "cmd /c cd /d C
 - Les fichiers ne séparent pas les langues. Le prix porte donc la mention « toutes langues ». Sur chaque fiche, tu peux choisir de valoriser le produit avec tes prix saisis à la main.
 - Le prix s'applique à l'état « scellé » pour le scellé et « à la pièce » pour les cartes. « Sans boîte » se saisit à la main.
 - La moyenne 30 jours n'existe pas pour le scellé.
+- Le nom des extensions n'est pas publié. Pour Yu-Gi-Oh!, One Piece et Dragon Ball, l'appli le déduit du scellé, sinon elle affiche « Extension n° … ».
+- Quand plusieurs fiches portent le même nom, rien ne les distingue dans les fichiers. L'appli les numérote et donne un lien vers la page Cardmarket pour vérifier.
+- Pour One Piece et Dragon Ball, les éditions « Non-English » ont leurs propres fiches et leurs propres prix.
+- Pour Magic, le prix d'une carte française ou japonaise est celui de la fiche commune à toutes les langues. Les foils gravées (*etched*) n'ont pas de prix automatique.
+
+## Images
+
+L'appli télécharge chaque image une seule fois, puis la garde dans `data/images/`.
+
+| Produits | Source |
+|---|---|
+| Cartes Pokémon | TCGdex |
+| Cartes Magic | Scryfall |
+| Cartes Yu-Gi-Oh! | YGOPRODeck, qui demande de garder une copie chez soi |
+| Cartes One Piece et Dragon Ball, scellé de toutes les licences | Catalogue TCGplayer, par TCGCSV |
+
+Une image n'est mise d'office que si elle correspond à coup sûr. Sinon, **Choisir une image** sur la fiche propose les plus proches. La première liste d'images d'une licence se télécharge en arrière-plan, en une à cinq minutes. Le scellé montre l'édition anglaise, ou japonaise pour Pokémon.
 
 ## Règles de calcul
 
@@ -84,8 +111,9 @@ schtasks /create /tn "Releve collection" /sc daily /st 09:00 /tr "cmd /c cd /d C
 |---|---|---|
 | Prix cartes et scellé (Europe) | Fichiers *price guide* et *product catalog* de Cardmarket | Source principale. Prix de repère, pas les annonces |
 | Fiches Pokémon | TCGdex | Sans authentification |
-| Fiches Magic | Scryfall | Gratuit |
-| Fiches Yu-Gi-Oh! | YGOPRODeck | Gratuit |
+| Fiches Magic | Scryfall | Sans authentification |
+| Noms français et images Yu-Gi-Oh! | YGOPRODeck | Sans authentification, 20 requêtes par seconde au plus |
+| Images One Piece, Dragon Ball et scellé | TCGCSV (catalogue TCGplayer) | Sans authentification. Ses prix américains ne sont pas utilisés |
 | Catalogue Lego | Rebrickable | Pas de prix |
 | Prix Lego | API BrickLink | Compte vendeur nécessaire |
 | Annonces eBay | Browse API | Annonces en cours, pas les ventes conclues |
@@ -103,10 +131,11 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 /src
   /core              types, montants, dates, calculs
   /db                schéma et ouverture de la base
-  /catalogue         produits
+  /catalogue         produits, recherche et fiches des cartes
+  /images            choix et copie locale des images
   /collection        possessions, import et export CSV
   /prix              relevés, historique
-  /sources           Cardmarket (prix, catalogue) et TCGdex (cartes)
+  /sources           un fichier par site : Cardmarket, TCGdex, Scryfall, YGOPRODeck, TCGCSV
   /reglages          frais de vente
   /tableau-de-bord   totaux, évolution, répartition
   /ui                composants
@@ -123,10 +152,11 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 
 | Table | Contenu |
 |---|---|
-| `produit` | nom, licence, extension, type, langue, date de sortie, prix public, identifiants externes, source de la valeur |
+| `produit` | nom, licence, extension, type, langue, date de sortie, prix public, identifiants externes, source de la valeur, image |
 | `possession` | produit, quantité, état, prix d'achat, frais, date, vendeur, stockage |
 | `releve_prix` | produit, état, source, date, prix bas, tendance, moyenne 30 jours, devise |
-| `catalogue_cardmarket` | nom, catégorie, dernier prix de chaque produit scellé |
+| `catalogue_cardmarket` | scellé avec son dernier prix ; cartes One Piece, Yu-Gi-Oh! et Dragon Ball |
+| `catalogue_image`, `groupe_image` | images disponibles, version de chaque groupe déjà lu |
 | `fichier_source`, `passage` | version des fichiers téléchargés, journal des relevés |
 | `alerte` | produit, condition, seuil, dernier envoi |
 | `vente` | possession, prix, frais, port, date |
@@ -136,7 +166,7 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 
 - [x] 1. Schéma, saisie manuelle de la collection et des prix, tableau de bord
 - [x] 2. Import Cardmarket et relevé quotidien (Pokémon d'abord)
-- [ ] 3. Autres licences de cartes
+- [x] 3. Autres licences de cartes
 - [ ] 4. Alertes email
 - [ ] 5. Recherche du meilleur prix (eBay d'abord)
 - [ ] 6. Lego

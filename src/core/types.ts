@@ -12,6 +12,7 @@ export const TYPES = {
   etb: "ETB",
   booster: "Booster",
   coffret: "Coffret",
+  deck: "Deck",
   carte: "Carte",
   set: "Set",
   minifig: "Minifig",
@@ -41,6 +42,8 @@ export const SOURCES_VALEUR = {
 export type Licence = keyof typeof LICENCES;
 export type TypeProduit = keyof typeof TYPES;
 export type Langue = keyof typeof LANGUES;
+/** Langue d'une carte ou d'une boîte de cartes. */
+export type LangueCarte = Exclude<Langue, "aucune">;
 export type Etat = keyof typeof ETATS;
 export type SourceValeur = keyof typeof SOURCES_VALEUR;
 

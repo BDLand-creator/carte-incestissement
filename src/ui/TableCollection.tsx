@@ -6,6 +6,7 @@ import { ETATS, LANGUES, LICENCES } from "#core/types.ts";
 import type { LigneValorisee } from "#tableau-de-bord/synthese.ts";
 import { Ecart, Inconnu, Origine } from "./Affichage.tsx";
 import { BoutonSupprimer } from "./BoutonSupprimer.tsx";
+import { Vignette } from "./Vignette.tsx";
 
 export function TableCollection({ lignes, sansProduit = false }: { lignes: LigneValorisee[]; sansProduit?: boolean }) {
   return (
@@ -30,8 +31,13 @@ export function TableCollection({ lignes, sansProduit = false }: { lignes: Ligne
             <tr key={o.id}>
               {!sansProduit && (
                 <td>
-                  <Link href={`/produits/${p.id}`}>{p.nom}</Link>
-                  <small>{[LICENCES[p.licence], p.extension, LANGUES[p.langue]].filter(Boolean).join(" · ")}</small>
+                  <div className="avec-image">
+                    <Vignette url={p.image} />
+                    <span>
+                      <Link href={`/produits/${p.id}`}>{p.nom}</Link>
+                      <small>{[LICENCES[p.licence], p.extension, LANGUES[p.langue]].filter(Boolean).join(" · ")}</small>
+                    </span>
+                  </div>
                 </td>
               )}
               <td>{ETATS[o.etat]}</td>

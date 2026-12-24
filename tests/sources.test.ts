@@ -12,12 +12,13 @@ import { lireProduit, schemaProduit } from "#catalogue/produits.ts";
 import { creerPossession, schemaPossession } from "#collection/possessions.ts";
 import { relevesRetenus, SOURCE_CARDMARKET } from "#core/calculs.ts";
 import { lire } from "#core/saisie.ts";
+import { decouperRecherche } from "#core/texte.ts";
 import { ouvrirBase, type Db } from "#db/client.ts";
 import type { LienCardmarket } from "#db/schema.ts";
-import { etatReleves, relever, releveNecessaire, releverProduit } from "#prix/automatique.ts";
+import { etatReleves, licencesARelever, licencesSuivies, relever, releverProduit } from "#prix/automatique.ts";
 import { enregistrerReleve, listerReleves, schemaReleve } from "#prix/releves.ts";
 import { lireCatalogue, lireGuide, typeDeCategorie } from "#sources/cardmarket.ts";
-import { decouperRecherche, lireCarte, rechercheCartes } from "#sources/tcgdex.ts";
+import { lireCarte, rechercheCartes } from "#sources/tcgdex.ts";
 import { cache, ErreurSource, type Requete } from "#sources/telechargement.ts";
 import { synthese } from "#tableau-de-bord/synthese.ts";
 
@@ -60,7 +61,7 @@ describe("fichiers Cardmarket", () => {
     ["un fichier vide", guide("2026-06-30", [])],
   ])("refuse %s", (_, texte) => expect(() => lireGuide(texte)).toThrow(ErreurSource));
   test("le catalogue laisse les jetons de côté", () => {
-    expect(lireCatalogue(catalogue(PRODUITS)).produits.map((p) => p.categorie)).toEqual([
+    expect(lireCatalogue("pokemon")(catalogue(PRODUITS)).produits.map((p) => p.categorie)).toEqual([
       "Display",
       "Display",
       "Elite Trainer Boxes",
@@ -93,6 +94,7 @@ describe("relevé quotidien", () => {
     return new Response(contenu, { headers: { etag } });
   };
   const c = () => cache(dossier, requete);
+  const remplir = () => relever(db, c(), { licences: ["pokemon"] });
   const lien = (id: number, p: Partial<LienCardmarket> = {}) => ({
     cardmarket: { id, etat: "scelle", serie: "normal", ...p } as LienCardmarket,
   });
@@ -122,31 +124,34 @@ describe("relevé quotidien", () => {
   afterEach(() => rmSync(dossier, { recursive: true }));
 
   test("remplit le catalogue, puis suit les produits reliés jour après jour", async () => {
-    expect(releveNecessaire(db, "2026-06-29")).toBe(true);
-    expect(await relever(db, c())).toMatchObject({ dateFichier: "2026-06-29", misAJour: 0, erreur: null });
-    expect(releveNecessaire(db, "2026-06-29")).toBe(false);
-    expect(releveNecessaire(db, "2026-06-30")).toBe(true);
-    expect(chercherCatalogue(db, "booster BOX test").entrees).toMatchObject([
+    expect(await relever(db, c())).toEqual([]);
+    expect(demandes).toEqual([]);
+    expect(await remplir()).toMatchObject([{ licence: "pokemon", dateFichier: "2026-06-29", misAJour: 0, erreur: null }]);
+    expect(licencesARelever(db, "2026-06-30")).toEqual([]);
+    expect(chercherCatalogue(db, "magic", "booster").entrees).toEqual([]);
+    expect(chercherCatalogue(db, "pokemon", "booster BOX test").entrees).toMatchObject([
       { id: 2, tendance: 15000, prixBas: 14000 },
       { id: 1 },
     ]);
 
     const fr = creer("fr", 2);
     const ja = creer("ja", 3);
+    expect(licencesARelever(db, "2026-06-29")).toEqual([]);
+    expect(licencesARelever(db, "2026-06-30")).toEqual(["pokemon"]);
     releverProduit(db, fr, c());
     expect(listerReleves(db, fr)).toMatchObject([
       { source: SOURCE_CARDMARKET, etat: "scelle", date: "2026-06-29", tendance: 15000 },
     ]);
 
-    expect(await relever(db, c())).toBeNull();
+    expect(await relever(db, c())).toEqual([]);
     expect(demandes.slice(-2).sort()).toEqual(["catalogue 304", "prix 304"]);
 
     serveur.prix = guide("2026-06-30", [{ idProduct: 2, trend: 160, low: 141 }]);
-    expect(await relever(db, c())).toMatchObject({ dateFichier: "2026-06-30", misAJour: 1, sansPrix: 1 });
+    expect(await relever(db, c())).toMatchObject([{ dateFichier: "2026-06-30", misAJour: 1, sansPrix: 1 }]);
     expect(listerReleves(db, fr).map((r) => r.tendance)).toEqual([16000, 15000]);
     expect(listerReleves(db, ja)).toEqual([]);
-    expect(etatReleves(db)).toMatchObject({ date: "2026-06-30", relies: 2, erreur: null });
-    expect(etatReleves(db).sansPrix.map((p) => p.id)).toEqual([ja]);
+    expect(etatReleves(db)).toMatchObject({ licences: [{ date: "2026-06-30", relies: 2 }], erreurs: [] });
+    expect(etatReleves(db).licences[0]?.sansPrix.map((p) => p.id)).toEqual([ja]);
   });
 
   test.each([
@@ -155,31 +160,31 @@ describe("relevé quotidien", () => {
     ["fichier absent", 404, "introuvable"],
     ["format changé", '{"version":2}', "format"],
   ])("%s : aucun prix ne change et l'erreur est journalisée", async (_, panne, message) => {
-    await relever(db, c());
+    await remplir();
     const id = creer("fr", 2);
     releverProduit(db, id, c());
     const bon = guide("2026-06-30", [{ idProduct: 2, trend: 160 }]);
     serveur = { prix: bon, catalogue: panne };
-    const p = await relever(db, c());
+    const [p] = await relever(db, c());
     expect(p?.erreur).toContain(message);
     expect(listerReleves(db, id)).toHaveLength(1);
-    expect(etatReleves(db)).toMatchObject({ date: "2026-06-29", erreur: p?.erreur });
+    expect(etatReleves(db)).toMatchObject({ licences: [{ date: "2026-06-29", erreur: p?.erreur }] });
     expect(readdirSync(dossier).filter((f) => f.endsWith(".tmp"))).toEqual([]);
 
     // Dès que la panne cesse, le prix manqué est rattrapé.
     serveur.catalogue = catalogue(PRODUITS);
-    expect(await relever(db, c())).toMatchObject({ misAJour: 1, erreur: null });
+    expect(await relever(db, c())).toMatchObject([{ misAJour: 1, erreur: null }]);
     expect(listerReleves(db, id)[0]).toMatchObject({ date: "2026-06-30", tendance: 16000 });
   });
 
   test("deux demandes simultanées ne font qu'un relevé", async () => {
-    const [a, b] = await Promise.all([relever(db, c()), relever(db, c())]);
-    expect(a).toBe(b);
+    const [a, b] = await Promise.all([remplir(), remplir()]);
+    expect(a).toEqual(b);
     expect(demandes).toHaveLength(2);
   });
 
   test("le prix manuel ne compte que si on le choisit, et survit au relevé du lendemain", async () => {
-    await relever(db, c());
+    await remplir();
     const id = creer("fr", 2);
     creerPossession(db, id, schemaPossession.parse({ quantite: "1", etat: "scelle" }));
     releverProduit(db, id, c());
@@ -198,7 +203,7 @@ describe("relevé quotidien", () => {
   });
 
   test("changer de fiche supprime les prix de l'ancienne, pas les prix manuels", async () => {
-    await relever(db, c());
+    await remplir();
     const id = creer("fr", 1);
     releverProduit(db, id, c());
     enregistrerReleve(db, id, schemaReleve.parse({ etat: "scelle", source: "x", date: "2026-06-01", tendance: "1" }));

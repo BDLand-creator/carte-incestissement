@@ -1,11 +1,11 @@
 import path from "node:path";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { produitsRelies } from "../catalogue/liens.ts";
 import { SOURCE_CARDMARKET } from "../core/calculs.ts";
-import { aujourdhui } from "../core/dates.ts";
-import type { Licence } from "../core/types.ts";
+import { aujourdhui, ilYA } from "../core/dates.ts";
+import { LICENCES, type Licence } from "../core/types.ts";
 import { cheminBase, type Db } from "../db/client.ts";
-import { catalogueCardmarket, fichierSource, passage, relevePrix, type LienCardmarket } from "../db/schema.ts";
+import { catalogueCardmarket, fichierSource, passage, produit, relevePrix, type EntreeCatalogue, type LienCardmarket } from "../db/schema.ts";
 import { LICENCES_CARDMARKET, lireCatalogue, lireGuide, urls, type Guide } from "../sources/cardmarket.ts";
 import { cache, ErreurSource, type Cache } from "../sources/telechargement.ts";
 import { enregistrerReleve } from "./releves.ts";
@@ -35,29 +35,73 @@ function appliquer(db: Db, guide: Guide, produits: ReturnType<typeof produitsRel
   return { misAJour, sansPrix: produits.length - misAJour };
 }
 
-async function releverLicence(db: Db, licence: Licence, c: Cache) {
+type Genre = EntreeCatalogue["genre"];
+
+/** N'écrit que ce qui a changé : le fichier des cartes Yu-Gi-Oh! compte près de 90 000 lignes. */
+function rangerCatalogue(db: Db, licence: Licence, genre: Genre, produits: ReturnType<ReturnType<typeof lireCatalogue>>["produits"]) {
+  const t = catalogueCardmarket;
+  const connus = new Map(
+    db.select({ id: t.id, nom: t.nom, categorie: t.categorie, extension: t.extension }).from(t).where(eq(t.licence, licence)).all().map((e) => [e.id, e]),
+  );
+  const ecrire = db
+    .insert(t)
+    .values({
+      id: sql.placeholder("id"),
+      licence,
+      genre,
+      nom: sql.placeholder("nom"),
+      categorie: sql.placeholder("categorie"),
+      extension: sql.placeholder("extension"),
+    })
+    .onConflictDoUpdate({
+      target: t.id,
+      set: { nom: sql`excluded.nom`, categorie: sql`excluded.categorie`, extension: sql`excluded.extension` },
+    })
+    .prepare();
+  for (const p of produits) {
+    const e = connus.get(p.id);
+    if (e?.nom !== p.nom || e.categorie !== p.categorie || e.extension !== p.extension) ecrire.run(p);
+  }
+}
+
+/** Les cartes nouvelles arrivent avec les extensions : inutile de recharger 15 Mo chaque jour. */
+const JOURS_CARTES = 7;
+
+async function releverLicence(db: Db, licence: Licence, c: Cache, complet: boolean) {
   const u = urls(licence);
-  const connus = { prix: fichier(db, u.prix), catalogue: fichier(db, u.catalogue) };
-  // Les deux fichiers sont lus et vérifiés avant de toucher à la base.
-  const [prix, catalogue] = await Promise.all([
+  const connus = {
+    prix: fichier(db, u.prix),
+    scelle: fichier(db, u.scelle),
+    cartes: u.cartes ? fichier(db, u.cartes) : undefined,
+  };
+  const recentes = !complet && connus.cartes !== undefined && connus.cartes.date > ilYA(JOURS_CARTES, aujourdhui());
+  // Tous les fichiers sont lus et vérifiés avant de toucher à la base.
+  const [prix, scelle, cartes] = await Promise.all([
     c.actualiser(u.prix, connus.prix?.etag ?? null, lireGuide),
-    c.actualiser(u.catalogue, connus.catalogue?.etag ?? null, lireCatalogue),
+    c.actualiser(u.scelle, connus.scelle?.etag ?? null, lireCatalogue(licence)),
+    u.cartes && !recentes
+      ? c.actualiser(u.cartes, connus.cartes?.etag ?? null, lireCatalogue(licence))
+      : { modifie: false as const },
   ]);
-  if (!prix.modifie && !catalogue.modifie) return null;
+  if (!prix.modifie && !scelle.modifie && !cartes.modifie) return null;
 
   const guide = prix.modifie ? prix.contenu : c.lire(u.prix, lireGuide);
   if (!guide) throw new ErreurSource("Le fichier des prix a disparu du cache");
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
-    if (catalogue.modifie) {
-      for (const p of catalogue.contenu.produits)
-        t.insert(catalogueCardmarket)
-          .values({ ...p, licence })
-          .onConflictDoUpdate({ target: catalogueCardmarket.id, set: { nom: p.nom, categorie: p.categorie } })
-          .run();
-      noterFichier(t, u.catalogue, catalogue.etag, catalogue.contenu.date);
+    if (scelle.modifie) {
+      rangerCatalogue(t, licence, "scelle", scelle.contenu.produits);
+      noterFichier(t, u.scelle, scelle.etag, scelle.contenu.date);
     }
-    const entrees = t.select().from(catalogueCardmarket).where(eq(catalogueCardmarket.licence, licence)).all();
+    if (cartes.modifie && u.cartes) {
+      rangerCatalogue(t, licence, "carte", cartes.contenu.produits);
+      noterFichier(t, u.cartes, cartes.etag, cartes.contenu.date);
+    }
+    const entrees = t
+      .select()
+      .from(catalogueCardmarket)
+      .where(and(eq(catalogueCardmarket.licence, licence), eq(catalogueCardmarket.genre, "scelle")))
+      .all();
     for (const e of entrees) {
       const { tendance, prixBas } = guide.prix(e.id, "normal");
       if (tendance !== e.tendance || prixBas !== e.prixBas)
@@ -76,47 +120,69 @@ function journaliser(db: Db, p: Partial<Passage>): Passage {
   return ligne;
 }
 
-// Partagé entre les pages et la tâche de fond, qui ne chargent pas le même exemplaire du module.
-const memoire = globalThis as typeof globalThis & { releveEnCours?: Promise<Passage | null> };
+/** Licences à suivre chaque jour : celles qui ont au moins un produit. */
+export function licencesSuivies(db: Db): Licence[] {
+  const presentes = new Set(db.selectDistinct({ licence: produit.licence }).from(produit).all().map((p) => p.licence));
+  return LICENCES_CARDMARKET.filter((l) => presentes.has(l));
+}
 
-/**
- * Télécharge les fichiers s'ils ont changé et enregistre les prix du jour.
- * Renvoie null si rien n'a changé. Une erreur est journalisée, jamais levée.
- */
-export function relever(db: Db, c: Cache = cacheParDefaut()): Promise<Passage | null> {
-  return (memoire.releveEnCours ??= (async () => {
+// Partagé entre les pages et la tâche de fond, qui ne chargent pas le même exemplaire du module.
+const memoire = globalThis as typeof globalThis & { relevesEnCours?: Map<Licence, Promise<Passage | null>> };
+
+function releverUne(db: Db, licence: Licence, c: Cache, complet: boolean): Promise<Passage | null> {
+  const enCours = (memoire.relevesEnCours ??= new Map<Licence, Promise<Passage | null>>());
+  const deja = enCours.get(licence);
+  if (deja) return deja;
+  const travail = (async () => {
     try {
-      const bilans = [];
-      for (const l of LICENCES_CARDMARKET) bilans.push(await releverLicence(db, l, c));
-      const faits = bilans.filter((b) => b !== null);
-      if (!faits.length) return null;
-      return journaliser(db, {
-        dateFichier: faits.map((b) => b.dateFichier).sort().at(-1),
-        misAJour: faits.reduce((n, b) => n + b.misAJour, 0),
-        sansPrix: faits.reduce((n, b) => n + b.sansPrix, 0),
-      });
+      const bilan = await releverLicence(db, licence, c, complet);
+      return bilan && journaliser(db, { licence, ...bilan });
     } catch (e) {
       if (!(e instanceof ErreurSource)) console.error(e);
-      return journaliser(db, { erreur: e instanceof ErreurSource ? e.message : "Erreur interne, voir le terminal" });
+      const erreur = e instanceof ErreurSource ? e.message : "Erreur interne, voir le terminal";
+      return journaliser(db, { licence, erreur });
     } finally {
-      memoire.releveEnCours = undefined;
+      enCours.delete(licence);
     }
-  })());
+  })();
+  enCours.set(licence, travail);
+  return travail;
 }
 
-/** Prix du dernier fichier téléchargé, pour un produit qui n'est pas encore relié. */
-export function guideEnCache(licence: Licence, c: Cache = cacheParDefaut()) {
-  const guide = c.lire(urls(licence).prix, lireGuide);
-  return (
-    guide && {
-      releve: (id: number, serie: LienCardmarket["serie"]) => ({
-        ...guide.prix(id, serie),
-        source: SOURCE_CARDMARKET,
-        date: guide.date,
-      }),
-    }
-  );
+/**
+ * Télécharge les fichiers qui ont changé et enregistre les prix du jour, licence par licence :
+ * la panne de l'une ne prive pas les autres. Renvoie les passages journalisés, sans les licences
+ * où rien n'a changé. Une erreur est journalisée, jamais levée.
+ */
+export async function relever(
+  db: Db,
+  c: Cache = cacheParDefaut(),
+  { licences = licencesSuivies(db), complet = false }: { licences?: Licence[]; complet?: boolean } = {},
+): Promise<Passage[]> {
+  const passages = [];
+  for (const l of licences) passages.push(await releverUne(db, l, c, complet));
+  return passages.filter((p) => p !== null);
 }
+
+/** Bilan d'un relevé en une phrase, sans les erreurs. */
+export function resumer(passages: Passage[]) {
+  const faits = passages.filter((p) => !p.erreur);
+  const n = faits.reduce((s, p) => s + p.misAJour, 0);
+  return faits.length ? `${n} prix mis à jour` : null;
+}
+
+export const erreursDe = (passages: Passage[]) =>
+  passages.flatMap((p) => (p.erreur ? [`${LICENCES[p.licence ?? "pokemon"]} : ${p.erreur}`] : []));
+
+/** Dernier fichier des prix téléchargé pour une licence. */
+export const guideEnCache = (licence: Licence, c: Cache = cacheParDefaut()) => c.lire(urls(licence).prix, lireGuide);
+
+/** Prix d'une fiche qui n'est pas encore reliée. */
+export const releveDuGuide = (guide: Guide, { id, serie }: LienCardmarket) => ({
+  ...guide.prix(id, serie),
+  source: SOURCE_CARDMARKET,
+  date: guide.date,
+});
 
 /** Premier prix d'un produit qu'on vient de relier, pris dans le fichier déjà téléchargé. */
 export function releverProduit(db: Db, produitId: number, c: Cache = cacheParDefaut()) {
@@ -126,33 +192,46 @@ export function releverProduit(db: Db, produitId: number, c: Cache = cacheParDef
   if (guide) appliquer(db, guide, [p]);
 }
 
+/** Date des derniers prix intégrés pour une licence. */
+export const datePrix = (db: Db, licence: Licence) => fichier(db, urls(licence).prix)?.date ?? null;
+
 export function etatReleves(db: Db) {
-  const journal = db.select().from(passage).orderBy(desc(passage.id)).limit(30).all();
-  const dates = LICENCES_CARDMARKET.map((l) => fichier(db, urls(l).prix)?.date);
-  const date = dates.includes(undefined) ? null : (dates as string[]).sort()[0]!;
+  const journal = db.select().from(passage).orderBy(desc(passage.id)).limit(50).all();
   const relies = produitsRelies(db);
-  const aJour = new Set(
-    date === null
-      ? []
-      : db
-          .select({ id: relevePrix.produitId })
-          .from(relevePrix)
-          .where(and(eq(relevePrix.source, SOURCE_CARDMARKET), eq(relevePrix.date, date)))
-          .all()
-          .map((r) => r.id),
-  );
+  const licences = licencesSuivies(db).map((licence) => {
+    const date = datePrix(db, licence);
+    const siens = relies.filter((p) => p.licence === licence);
+    const aJour = new Set(
+      date === null
+        ? []
+        : db
+            .select({ id: relevePrix.produitId })
+            .from(relevePrix)
+            .where(and(eq(relevePrix.source, SOURCE_CARDMARKET), eq(relevePrix.date, date)))
+            .all()
+            .map((r) => r.id),
+    );
+    const dernier = db
+      .select()
+      .from(passage)
+      .where(eq(passage.licence, licence))
+      .orderBy(desc(passage.id))
+      .get();
+    return {
+      licence,
+      date,
+      erreur: dernier?.erreur ?? null,
+      relies: siens.length,
+      sansPrix: siens.filter((p) => !aJour.has(p.id)),
+    };
+  });
   return {
     journal,
-    /** Date des derniers prix intégrés. */
-    date,
-    erreur: journal[0]?.erreur ?? null,
-    relies: relies.length,
-    sansPrix: relies.filter((p) => !aJour.has(p.id)),
+    licences,
+    erreurs: licences.flatMap((l) => (l.erreur ? [`${LICENCES[l.licence]} : ${l.erreur}`] : [])),
   };
 }
 
-/** Inutile d'interroger Cardmarket si les prix du jour sont déjà là : le fichier change une fois par jour. */
-export const releveNecessaire = (db: Db, jour = aujourdhui()) => {
-  const { date } = etatReleves(db);
-  return date === null || date < jour;
-};
+/** Licences dont les prix du jour manquent. Le fichier de Cardmarket change une fois par jour. */
+export const licencesARelever = (db: Db, jour = aujourdhui()) =>
+  licencesSuivies(db).filter((l) => (datePrix(db, l) ?? "") < jour);

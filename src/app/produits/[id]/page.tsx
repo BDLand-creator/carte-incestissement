@@ -14,13 +14,14 @@ import { afficherDate, aujourdhui } from "#core/dates.ts";
 import { ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "#core/types.ts";
 import { base } from "#db/client.ts";
 import { listerReleves } from "#prix/releves.ts";
-import { LICENCES_CARDMARKET } from "#sources/cardmarket.ts";
+import { LICENCES_CARDMARKET, pageCardmarket } from "#sources/cardmarket.ts";
 import { lignesValorisees } from "#tableau-de-bord/synthese.ts";
 import { Inconnu, Origine } from "#ui/Affichage.tsx";
 import { BoutonSupprimer } from "#ui/BoutonSupprimer.tsx";
 import { etatParDefaut } from "#ui/ChampsPossession.tsx";
 import { Champ, Formulaire, Montant, Selection } from "#ui/Formulaire.tsx";
 import { TableCollection } from "#ui/TableCollection.tsx";
+import { Vignette } from "#ui/Vignette.tsx";
 import { trouver } from "#ui/trouver.ts";
 
 export const metadata: Metadata = { title: "Fiche produit" };
@@ -43,7 +44,8 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
   return (
     <>
       <div className="entete">
-        <div>
+        {p.image && <Vignette url={p.image} alt={`Image de ${p.nom}`} className="grande" />}
+        <div className="identite">
           <h1>{p.nom}</h1>
           <p className="note">
             {[LICENCES[p.licence], p.extension, TYPES[p.type], LANGUES[p.langue]].filter(Boolean).join(" · ")}
@@ -52,6 +54,9 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
           </p>
         </div>
         <div className="rangee">
+          {LICENCES_CARDMARKET.includes(p.licence) && (
+            <Link href={`/produits/${p.id}/image`}>{p.image ? "Changer l'image" : "Choisir une image"}</Link>
+          )}
           <Link href={`/produits/${p.id}/modifier`}>Modifier</Link>
           {lignes.length === 0 && (
             <BoutonSupprimer
@@ -94,8 +99,11 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
           {lien ? (
             <>
               <p>
-                Relié à la fiche Cardmarket n° {lien.id}
-                {lien.serie === "reverse" && ", version reverse"}. Le prix est relevé chaque jour pour l&apos;état «&nbsp;
+                Relié à la{" "}
+                <a href={pageCardmarket(p.licence, lien.id)} target="_blank" rel="noreferrer">
+                  fiche Cardmarket n° {lien.id}
+                </a>
+                {lien.serie !== "normal" && `, version ${lien.serie}`}. Le prix est relevé chaque jour pour l&apos;état «&nbsp;
                 {ETATS[lien.etat]}&nbsp;». Cardmarket ne sépare pas les langues dans ses prix : saisis les tiens et choisis-les
                 ci-dessous si l&apos;écart compte pour ce produit.
               </p>
