@@ -32,7 +32,8 @@ export default async function NouvellePossession({ searchParams }: PageProps<"/c
             ))}
           </ul>
           <p>
-            Il n&apos;est pas dans la liste ? <Link href="/produits/nouveau">Crée le produit</Link>
+            Il n&apos;est pas dans la liste ? <Link href="/catalogue">Cherche-le dans le catalogue</Link> ou{" "}
+            <Link href="/produits/nouveau">crée-le à la main</Link>.
           </p>
         </section>
       </>

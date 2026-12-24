@@ -21,6 +21,8 @@ export type Db = ReturnType<typeof ouvrirBase>;
 // Conservée entre deux rechargements à chaud en développement.
 const memoire = globalThis as typeof globalThis & { baseCollection?: Db };
 
+export const cheminBase = () => process.env.DATABASE_PATH || "data/collection.db";
+
 export function base(): Db {
-  return (memoire.baseCollection ??= ouvrirBase(process.env.DATABASE_PATH || "data/collection.db"));
+  return (memoire.baseCollection ??= ouvrirBase(cheminBase()));
 }

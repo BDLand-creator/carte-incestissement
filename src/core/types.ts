@@ -10,6 +10,7 @@ export const LICENCES = {
 export const TYPES = {
   display: "Display",
   etb: "ETB",
+  booster: "Booster",
   coffret: "Coffret",
   carte: "Carte",
   set: "Set",
@@ -31,10 +32,17 @@ export const ETATS = {
   "a-la-piece": "À la pièce",
 } as const;
 
+/** Prix qui valorise un produit relié à Cardmarket. */
+export const SOURCES_VALEUR = {
+  cardmarket: "Cardmarket, toutes langues",
+  manuel: "Mes prix saisis à la main",
+} as const;
+
 export type Licence = keyof typeof LICENCES;
 export type TypeProduit = keyof typeof TYPES;
 export type Langue = keyof typeof LANGUES;
 export type Etat = keyof typeof ETATS;
+export type SourceValeur = keyof typeof SOURCES_VALEUR;
 
 /** Clés d'un dictionnaire de libellés, typées pour zod et Drizzle. */
 export function cles<T extends Record<string, string>>(dico: T) {

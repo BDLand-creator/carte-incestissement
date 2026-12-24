@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { actionReleve, actionSupprimerProduit, actionSupprimerReleve } from "#app/actions.ts";
+import {
+  actionDelier,
+  actionReleve,
+  actionSourceValeur,
+  actionSupprimerProduit,
+  actionSupprimerReleve,
+} from "#app/actions.ts";
 import { lireProduit } from "#catalogue/produits.ts";
 import { afficherEuros } from "#core/argent.ts";
-import { prixActuel } from "#core/calculs.ts";
+import { prixActuel, relevesRetenus } from "#core/calculs.ts";
 import { afficherDate, aujourdhui } from "#core/dates.ts";
-import { ETATS, LANGUES, LICENCES, TYPES, type Etat } from "#core/types.ts";
+import { ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "#core/types.ts";
 import { base } from "#db/client.ts";
 import { listerReleves } from "#prix/releves.ts";
+import { LICENCES_CARDMARKET } from "#sources/cardmarket.ts";
 import { lignesValorisees } from "#tableau-de-bord/synthese.ts";
 import { Inconnu, Origine } from "#ui/Affichage.tsx";
 import { BoutonSupprimer } from "#ui/BoutonSupprimer.tsx";
@@ -23,6 +30,7 @@ const SOURCES = ["Cardmarket", "eBay", "CardTrader", "BrickLink", "Leboncoin", "
 export default async function FicheProduit({ params }: PageProps<"/produits/[id]">) {
   const p = trouver((await params).id, (id) => lireProduit(base(), id));
   const jour = aujourdhui();
+  const lien = p.identifiantsExternes.cardmarket;
   const releves = listerReleves(base(), p.id);
   const lignes = lignesValorisees(base(), jour).filter((l) => l.produit.id === p.id);
 
@@ -66,7 +74,8 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
         ) : (
           <div className="chiffres">
             {etats.map((e) => {
-              const prix = prixActuel(releves.filter((r) => r.etat === e && r.devise === "EUR"), jour);
+              const connus = releves.filter((r) => r.etat === e && r.devise === "EUR");
+              const prix = prixActuel(relevesRetenus(connus, p.sourceValeur), jour);
               return (
                 <div key={e}>
                   <h3>{ETATS[e]}</h3>
@@ -78,6 +87,48 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
           </div>
         )}
       </section>
+
+      {LICENCES_CARDMARKET.includes(p.licence) && (
+        <section className="carte">
+          <h2>Relevé automatique</h2>
+          {lien ? (
+            <>
+              <p>
+                Relié à la fiche Cardmarket n° {lien.id}
+                {lien.serie === "reverse" && ", version reverse"}. Le prix est relevé chaque jour pour l&apos;état «&nbsp;
+                {ETATS[lien.etat]}&nbsp;». Cardmarket ne sépare pas les langues dans ses prix : saisis les tiens et choisis-les
+                ci-dessous si l&apos;écart compte pour ce produit.
+              </p>
+              <Formulaire action={actionSourceValeur.bind(null, p.id)} bouton="Enregistrer le choix">
+                <Selection
+                  key={p.sourceValeur}
+                  nom="sourceValeur"
+                  label="Prix qui donne sa valeur au produit"
+                  options={SOURCES_VALEUR}
+                  defaultValue={p.sourceValeur}
+                />
+              </Formulaire>
+              <div className="rangee">
+                <Link href={`/catalogue?relier=${p.id}&genre=${p.type === "carte" ? "carte" : "scelle"}`}>
+                  Changer de fiche
+                </Link>
+                <BoutonSupprimer
+                  action={actionDelier.bind(null, p.id)}
+                  question="Retirer le lien et supprimer les prix relevés automatiquement pour ce produit ?"
+                  libelle="Retirer le lien"
+                />
+              </div>
+            </>
+          ) : (
+            <p>
+              Ce produit n&apos;est pas relié à Cardmarket : ses prix se saisissent à la main.{" "}
+              <Link href={`/catalogue?relier=${p.id}&genre=${p.type === "carte" ? "carte" : "scelle"}`}>
+                Le relier
+              </Link>
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="carte">
         <h2>Dans ma collection</h2>

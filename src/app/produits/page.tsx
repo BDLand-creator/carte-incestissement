@@ -14,9 +14,12 @@ export default async function Produits({ searchParams }: PageProps<"/produits">)
     <>
       <div className="entete">
         <h1>Produits</h1>
-        <Link href="/produits/nouveau" className="bouton principal">
-          Créer un produit
-        </Link>
+        <div className="rangee">
+          <Link href="/produits/nouveau">Créer à la main</Link>
+          <Link href="/catalogue" className="bouton principal">
+            Chercher dans le catalogue
+          </Link>
+        </div>
       </div>
       <Filtres page="/produits" valeurs={filtres} />
       {produits.length === 0 ? (

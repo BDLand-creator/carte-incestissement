@@ -72,5 +72,5 @@ console.log(`Base de démonstration créée : ${CHEMIN}`);
 
 spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", "3001"], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_PATH: CHEMIN },
+  env: { ...process.env, DATABASE_PATH: CHEMIN, RELEVE_AUTO: "non" },
 });

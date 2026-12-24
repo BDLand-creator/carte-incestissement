@@ -306,3 +306,42 @@ small.erreur {
   padding: 0;
   list-style: none;
 }
+.vignettes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 20px 16px;
+  padding: 0;
+  list-style: none;
+}
+.vignettes a {
+  display: grid;
+  gap: 6px;
+}
+.vignettes img, .sans-image {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 245 / 337;
+  background: var(--fond);
+  border-radius: 6px;
+}
+.fiche-carte {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+}
+.fiche-carte > div {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+/* Reste dans la page pour les lecteurs d'écran, sans décaler le bouton. */
+[role="status"]:empty {
+  position: absolute;
+}
+td form.rangee {
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  .fiche-carte {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

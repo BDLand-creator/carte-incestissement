@@ -9,6 +9,12 @@ import {
   schemaProduit,
   supprimerProduit,
 } from "#catalogue/produits.ts";
+import {
+  choisirSourceValeur,
+  creerProduitRelie,
+  lireEntree,
+  relier,
+} from "#catalogue/liens.ts";
 import { importerCsv, type ResultatImport } from "#collection/csv.ts";
 import {
   creerPossession,
@@ -19,8 +25,13 @@ import {
 } from "#collection/possessions.ts";
 import { lire } from "#core/saisie.ts";
 import { base } from "#db/client.ts";
+import { relever, releverProduit } from "#prix/automatique.ts";
 import { enregistrerReleve, schemaReleve, supprimerReleve } from "#prix/releves.ts";
 import { enregistrerReglages, schemaReglages } from "#reglages/reglages.ts";
+import { lireCarte, type LangueCarte } from "#sources/tcgdex.ts";
+import { typeDeCategorie } from "#sources/cardmarket.ts";
+import { ErreurSource } from "#sources/telechargement.ts";
+import type { Identifiants } from "#db/schema.ts";
 import type { EtatFormulaire } from "#ui/Formulaire.tsx";
 
 const champs = (d: FormData) => Object.fromEntries([...d].filter(([, v]) => typeof v === "string"));
@@ -107,4 +118,96 @@ export async function actionImport(d: FormData): Promise<ResultatImport> {
   const r = importerCsv(base(), texte);
   if (r.ok) actualiser();
   return r;
+}
+
+/** Relie un produit existant, ou en crée un à partir de `saisie`. */
+function enregistrerLien(
+  relierA: number | null,
+  ids: Identifiants,
+  saisie: Record<string, string>,
+): EtatFormulaire & { id?: number } {
+  let id = relierA;
+  if (id !== null) {
+    if (!lireProduit(base(), id)) return DISPARU;
+    relier(base(), id, ids);
+  } else {
+    const p = lire(schemaProduit, saisie);
+    if (!p.ok) return { erreurs: { general: Object.values(p.erreurs).join(". ") } };
+    const r = creerProduitRelie(base(), p.valeur, ids);
+    if (!r.ok) return r;
+    id = r.valeur;
+  }
+  releverProduit(base(), id);
+  actualiser();
+  return { id };
+}
+
+export async function actionChoisirScelle(
+  idCardmarket: number,
+  langue: LangueCarte,
+  relierA: number | null,
+): Promise<EtatFormulaire> {
+  const e = lireEntree(base(), idCardmarket);
+  if (!e) return DISPARU;
+  const r = enregistrerLien(
+    relierA,
+    { cardmarket: { id: e.id, etat: "scelle", serie: "normal" } },
+    { nom: e.nom, licence: e.licence, type: typeDeCategorie(e.categorie), langue },
+  );
+  if (r.erreurs) return r;
+  redirect(`/produits/${r.id}`);
+}
+
+export async function actionChoisirCarte(
+  idTcgdex: string,
+  version: number,
+  langue: LangueCarte,
+  relierA: number | null,
+): Promise<EtatFormulaire> {
+  let carte;
+  try {
+    carte = await lireCarte(idTcgdex, langue);
+  } catch (e) {
+    if (e instanceof ErreurSource) return { erreurs: { general: e.message } };
+    throw e;
+  }
+  const v = carte?.versions[version];
+  if (!carte || !v) return DISPARU;
+  const r = enregistrerLien(
+    relierA,
+    { tcgdex: carte.id, ...(v.lien ? { cardmarket: v.lien } : {}) },
+    {
+      nom: v.courante ? carte.nom : `${carte.nom} (${v.libelle})`,
+      extension: carte.extension,
+      licence: "pokemon",
+      type: "carte",
+      langue,
+      dateSortie: carte.dateSortie ?? "",
+    },
+  );
+  if (r.erreurs) return r;
+  redirect(`/produits/${r.id}`);
+}
+
+export async function actionDelier(produitId: number) {
+  const p = lireProduit(base(), produitId);
+  if (!p) return;
+  const { cardmarket: _, ...reste } = p.identifiantsExternes;
+  relier(base(), produitId, reste);
+  actualiser();
+}
+
+export async function actionSourceValeur(produitId: number, _: EtatFormulaire, d: FormData): Promise<EtatFormulaire> {
+  const choix = d.get("sourceValeur");
+  if (choix !== "cardmarket" && choix !== "manuel") return { erreurs: { sourceValeur: "Choix inconnu" } };
+  choisirSourceValeur(base(), produitId, choix);
+  actualiser();
+  return { message: "Choix enregistré" };
+}
+
+export async function actionRelever(): Promise<EtatFormulaire> {
+  const p = await relever(base());
+  actualiser();
+  if (p?.erreur) return { erreurs: { general: p.erreur } };
+  return { message: p ? `${p.misAJour} prix mis à jour` : "Rien de nouveau chez Cardmarket" };
 }

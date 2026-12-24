@@ -2,7 +2,7 @@
 
 Application personnelle pour enregistrer une collection de cartes à collectionner et de Lego (surtout du scellé), suivre sa valeur et recevoir une alerte email quand les prix bougent. Marchés visés : France et Espagne.
 
-> **État : étape 1 sur 8 terminée.** La collection, la saisie manuelle des prix, le tableau de bord et le CSV fonctionnent. Le reste de ce document décrit ce qui est prévu.
+> **État : étape 2 sur 8 terminée.** La collection, le tableau de bord, le CSV et le relevé quotidien des prix Pokémon fonctionnent. Le reste de ce document décrit ce qui est prévu.
 
 ## Démarrer
 
@@ -21,15 +21,40 @@ L'appli s'ouvre sur <http://127.0.0.1:3000>. Elle n'a pas de mot de passe et n'e
 | Commande | Effet |
 |---|---|
 | `npm run demo` | Ouvre l'appli sur <http://127.0.0.1:3001> avec des données fictives, sans toucher à ta base |
+| `npm run releve` | Relève les prix du jour sans ouvrir l'appli |
 | `npm test` | Lance les tests |
 | `npm run typecheck` | Vérifie les types |
 | `npm run db:generate` | Crée la migration après une modification du schéma. Elle s'applique au démarrage suivant |
 
-**Sauvegarde** : toutes les données sont dans le dossier `data/`, exclu du dépôt. Arrête l'appli, puis copie ce dossier. L'export CSV contient la collection, mais pas l'historique des prix.
+**Sauvegarde** : toutes les données sont dans le dossier `data/`, exclu du dépôt. Arrête l'appli, puis copie ce dossier. L'export CSV contient la collection, mais ni l'historique des prix, ni les liens vers Cardmarket. Le sous-dossier `data/cache/` se retélécharge tout seul.
+
+## Relevé quotidien (Pokémon)
+
+1. Dans **Catalogue**, cherche un produit scellé (nom anglais) ou une carte (nom dans sa langue), puis choisis-le. Sa fiche est créée et reliée à Cardmarket. Un produit déjà créé se relie depuis sa fiche.
+2. L'appli relève les prix à son lancement, puis vérifie toutes les heures si ceux du jour sont parus. La page **Relevés** montre le résultat et les erreurs.
+
+Cardmarket ne publie que les prix du jour : un jour sans relevé ne se rattrape pas. Pour ne pas dépendre de l'ouverture de l'appli, programme la commande une fois par jour.
+
+macOS ou Linux, avec `crontab -e` (adapte le chemin) :
+
+```
+0 9 * * * cd /chemin/vers/carte-incestissement && npm run releve
+```
+
+Windows, dans l'invite de commandes (adapte le chemin) :
+
+```bat
+schtasks /create /tn "Releve collection" /sc daily /st 09:00 /tr "cmd /c cd /d C:\chemin\vers\carte-incestissement && npm run releve"
+```
+
+**Limites des prix Cardmarket**
+- Les fichiers ne séparent pas les langues. Le prix porte donc la mention « toutes langues ». Sur chaque fiche, tu peux choisir de valoriser le produit avec tes prix saisis à la main.
+- Le prix s'applique à l'état « scellé » pour le scellé et « à la pièce » pour les cartes. « Sans boîte » se saisit à la main.
+- La moyenne 30 jours n'existe pas pour le scellé.
 
 ## Règles de calcul
 
-- **Prix retenu** : celui du relevé le plus récent pour l'état possédé. On prend la tendance, sinon la moyenne 30 jours, sinon le prix bas.
+- **Prix retenu** : celui du relevé le plus récent pour l'état possédé, chez Cardmarket si le produit y est relié, sauf choix contraire sur sa fiche. On prend la tendance, sinon la moyenne 30 jours, sinon le prix bas.
 - **Investi** : prix d'achat unitaire × quantité + frais d'achat de la ligne.
 - **Plus-value nette** : plus-value brute, moins la commission en %, moins le port et l'emballage de chaque article. Elle reste inconnue tant que ces trois frais ne sont pas saisis dans les réglages.
 - **Évolution** : seules sont comparées les lignes qui ont un prix aux deux dates, avec la même source et le même type de prix.
@@ -81,11 +106,11 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
   /catalogue         produits
   /collection        possessions, import et export CSV
   /prix              relevés, historique
+  /sources           Cardmarket (prix, catalogue) et TCGdex (cartes)
   /reglages          frais de vente
   /tableau-de-bord   totaux, évolution, répartition
   /ui                composants
   /app               pages
-  /sources           (à venir) un connecteur par source, même interface
   /alertes           (à venir) règles, envoi d'email
   /estimation        (à venir) lit les méthodes de /prompts
 /drizzle             migrations de la base
@@ -98,9 +123,11 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 
 | Table | Contenu |
 |---|---|
-| `produit` | nom, licence, extension, type, langue, date de sortie, prix public, identifiants externes |
+| `produit` | nom, licence, extension, type, langue, date de sortie, prix public, identifiants externes, source de la valeur |
 | `possession` | produit, quantité, état, prix d'achat, frais, date, vendeur, stockage |
 | `releve_prix` | produit, état, source, date, prix bas, tendance, moyenne 30 jours, devise |
+| `catalogue_cardmarket` | nom, catégorie, dernier prix de chaque produit scellé |
+| `fichier_source`, `passage` | version des fichiers téléchargés, journal des relevés |
 | `alerte` | produit, condition, seuil, dernier envoi |
 | `vente` | possession, prix, frais, port, date |
 | `reglage` | commission, port, emballage |
@@ -108,7 +135,7 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 ## Feuille de route
 
 - [x] 1. Schéma, saisie manuelle de la collection et des prix, tableau de bord
-- [ ] 2. Import Cardmarket et relevé quotidien (Pokémon d'abord)
+- [x] 2. Import Cardmarket et relevé quotidien (Pokémon d'abord)
 - [ ] 3. Autres licences de cartes
 - [ ] 4. Alertes email
 - [ ] 5. Recherche du meilleur prix (eBay d'abord)

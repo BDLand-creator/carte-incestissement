@@ -1,8 +1,17 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { cles, ETATS, LANGUES, LICENCES, TYPES } from "../core/types.ts";
+import { cles, ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "../core/types.ts";
 
 // Montants en centimes. Dates en texte AAAA-MM-JJ.
+
+export type LienCardmarket = {
+  id: number;
+  /** État auquel le prix s'applique : « scelle » pour le scellé, « a-la-piece » pour une carte. */
+  etat: Etat;
+  /** Cardmarket donne deux séries de prix par carte : la version normale et la reverse. */
+  serie: "normal" | "reverse";
+};
+export type Identifiants = { cardmarket?: LienCardmarket; tcgdex?: string };
 
 export const produit = sqliteTable(
   "produit",
@@ -16,9 +25,10 @@ export const produit = sqliteTable(
     dateSortie: text("date_sortie"),
     prixPublic: integer("prix_public"),
     identifiantsExternes: text("identifiants_externes", { mode: "json" })
-      .$type<Record<string, string>>()
+      .$type<Identifiants>()
       .notNull()
       .default({}),
+    sourceValeur: text("source_valeur", { enum: cles(SOURCES_VALEUR) }).notNull().default("cardmarket"),
   },
   (t) => [uniqueIndex("produit_unique").on(t.nom, t.licence, t.extension, t.type, t.langue)],
 );
@@ -106,5 +116,35 @@ export const reglage = sqliteTable("reglage", {
   emballage: integer("emballage"),
 });
 
+/** Produits scellés du catalogue Cardmarket, avec leur dernier prix connu. */
+export const catalogueCardmarket = sqliteTable("catalogue_cardmarket", {
+  id: integer("id").primaryKey(),
+  licence: text("licence", { enum: cles(LICENCES) }).notNull(),
+  nom: text("nom").notNull(),
+  categorie: text("categorie").notNull(),
+  tendance: integer("tendance"),
+  prixBas: integer("prix_bas"),
+});
+
+/** Dernière version intégrée de chaque fichier téléchargé. */
+export const fichierSource = sqliteTable("fichier_source", {
+  url: text("url").primaryKey(),
+  etag: text("etag"),
+  /** Date des données, donnée par le fichier. */
+  date: text("date").notNull(),
+});
+
+/** Journal des relevés automatiques. */
+export const passage = sqliteTable("passage", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Date et heure ISO. */
+  moment: text("moment").notNull(),
+  dateFichier: text("date_fichier"),
+  misAJour: integer("mis_a_jour").notNull().default(0),
+  sansPrix: integer("sans_prix").notNull().default(0),
+  erreur: text("erreur"),
+});
+
+export type EntreeCatalogue = typeof catalogueCardmarket.$inferSelect;
 export type Produit = typeof produit.$inferSelect;
 export type Possession = typeof possession.$inferSelect;

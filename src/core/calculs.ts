@@ -1,5 +1,5 @@
 import { ilYA } from "./dates.ts";
-import type { Etat } from "./types.ts";
+import type { Etat, SourceValeur } from "./types.ts";
 
 export type Base = "tendance" | "moyenne30" | "prixBas";
 
@@ -20,10 +20,26 @@ export type Releve = {
   moyenne30: number | null;
 };
 
+/**
+ * Source des relevés automatiques. Le nom porte la réserve sur les langues, pour
+ * qu'elle s'affiche partout où le prix apparaît.
+ */
+export const SOURCE_CARDMARKET = "Cardmarket, toutes langues";
+
+/**
+ * Relevés à prendre en compte selon le choix fait sur la fiche. Par défaut, Cardmarket
+ * l'emporte, et les prix manuels ne servent que s'il n'a rien (« sans boîte » par exemple).
+ */
+export function relevesRetenus<R extends Releve>(releves: R[], choix: SourceValeur): R[] {
+  const manuels = releves.filter((r) => r.source !== SOURCE_CARDMARKET);
+  if (choix === "manuel" || manuels.length === releves.length) return manuels;
+  return releves.filter((r) => r.source === SOURCE_CARDMARKET);
+}
+
 export type PrixRetenu = { montant: number; base: Base; source: string; date: string };
 
 /** Prix qui sert à valoriser : la tendance, sinon la moyenne 30 j, sinon le prix bas. */
-export function prixDuReleve(r: Releve): PrixRetenu | null {
+export function prixDuReleve(r: Omit<Releve, "id" | "produitId" | "etat">): PrixRetenu | null {
   for (const base of ["tendance", "moyenne30", "prixBas"] as const) {
     const montant = r[base];
     if (montant !== null) return { montant, base, source: r.source, date: r.date };

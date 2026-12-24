@@ -13,7 +13,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "demo": "node scripts/demo.ts"
+    "demo": "node scripts/demo.ts",
+    "releve": "node scripts/releve.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

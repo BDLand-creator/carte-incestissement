@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Releve } from "../core/calculs.ts";
+import { SOURCE_CARDMARKET, type Releve } from "../core/calculs.ts";
 import * as s from "../core/saisie.ts";
 import { ETATS, type Etat } from "../core/types.ts";
 import type { Db } from "../db/client.ts";
@@ -9,7 +9,9 @@ import { relevePrix } from "../db/schema.ts";
 export const schemaReleve = z
   .object({
     etat: s.choix(ETATS),
-    source: s.texteObligatoire(100),
+    source: s
+      .texteObligatoire(100)
+      .refine((t) => t !== SOURCE_CARDMARKET, "Nom réservé aux relevés automatiques"),
     date: s.datePasseeFacultative
       .refine((d) => d !== null, "Champ obligatoire")
       .transform((d) => d!),
@@ -22,7 +24,7 @@ export const schemaReleve = z
     message: "Saisis au moins un des trois prix",
   });
 
-export type SaisieReleve = z.output<typeof schemaReleve>;
+export type SaisieReleve = Pick<Releve, "etat" | "source" | "date" | "prixBas" | "tendance" | "moyenne30">;
 
 /** Un second relevé le même jour (même produit, état et source) remplace le premier. */
 export function enregistrerReleve(db: Db, produitId: number, r: SaisieReleve) {

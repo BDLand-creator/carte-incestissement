@@ -1,5 +1,5 @@
 import { listerPossessions } from "../collection/possessions.ts";
-import { bilanLigne, prixActuel, prixAnterieur, sommeConnue } from "../core/calculs.ts";
+import { bilanLigne, prixActuel, prixAnterieur, relevesRetenus, sommeConnue } from "../core/calculs.ts";
 import type { Db } from "../db/client.ts";
 import { indexerReleves } from "../prix/releves.ts";
 import { lireReglages } from "../reglages/reglages.ts";
@@ -15,7 +15,7 @@ export function lignesValorisees(db: Db, date: string) {
   const releves = indexerReleves(db);
   const frais = lireReglages(db);
   return listerPossessions(db).map((l) => {
-    const historique = releves(l.produit.id, l.possession.etat);
+    const historique = relevesRetenus(releves(l.produit.id, l.possession.etat), l.produit.sourceValeur);
     return { ...l, historique, bilan: bilanLigne(l.possession, prixActuel(historique, date), frais) };
   });
 }

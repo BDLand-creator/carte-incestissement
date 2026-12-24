@@ -1,25 +1,28 @@
 import Link from "next/link";
 import { afficherEuros, afficherVariation } from "#core/argent.ts";
-import { aujourdhui } from "#core/dates.ts";
+import { afficherDate, aujourdhui } from "#core/dates.ts";
 import { LANGUES, LICENCES } from "#core/types.ts";
 import { base } from "#db/client.ts";
+import { etatReleves } from "#prix/automatique.ts";
 import { synthese } from "#tableau-de-bord/synthese.ts";
 import { Ecart, Inconnu } from "#ui/Affichage.tsx";
 import { Repartition } from "#ui/Repartition.tsx";
 
 export default function TableauDeBord() {
   const s = synthese(base(), aujourdhui());
+  const releves = etatReleves(base());
 
   if (s.lignes === 0)
     return (
       <>
         <h1>Tableau de bord</h1>
         <section className="carte vide">
-          <p>Ta collection est vide. Crée un produit, puis ajoute-le à ta collection.</p>
+          <p>Ta collection est vide. Cherche un produit Pokémon dans le catalogue ou crée-le à la main, puis ajoute-le à ta collection.</p>
           <div className="rangee">
-            <Link href="/produits/nouveau" className="bouton principal">
-              Créer un produit
+            <Link href="/catalogue" className="bouton principal">
+              Chercher dans le catalogue
             </Link>
+            <Link href="/produits/nouveau">Créer un produit à la main</Link>
             <Link href="/collection">Importer un fichier CSV</Link>
           </div>
         </section>
@@ -29,7 +32,19 @@ export default function TableauDeBord() {
   const partielle = s.avecPlusValue < s.lignes;
   return (
     <>
-      <h1>Tableau de bord</h1>
+      <div>
+        <h1>Tableau de bord</h1>
+        {releves.date && releves.relies > 0 && (
+          <p className="note">
+            Prix Cardmarket du {afficherDate(releves.date)}. <Link href="/releves">Voir les relevés</Link>
+          </p>
+        )}
+      </div>
+      {releves.erreur && (
+        <p className="erreur" role="alert">
+          Le dernier relevé a échoué : {releves.erreur}. <Link href="/releves">Réessayer</Link>
+        </p>
+      )}
 
       <section className="carte chiffres">
         <div className="vedette">

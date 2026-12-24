@@ -7,6 +7,8 @@ const PAGES = [
   ["/", "Tableau de bord"],
   ["/collection", "Collection"],
   ["/produits", "Produits"],
+  ["/catalogue", "Catalogue"],
+  ["/releves", "Relevés"],
   ["/reglages", "Réglages"],
 ] as const;
 
