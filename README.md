@@ -127,7 +127,7 @@ La page **Stratégie** classe les displays par potentiel et répartit un budget.
 
 - **Historique** : prix des ventes récentes de TCGplayer (États-Unis, édition anglaise), un relevé par trimestre depuis le 8 février 2024, tiré des archives de TCGCSV. Il n'existe pas de source publique équivalente en Europe. Environ 40 Mo la première fois.
 - **Priorité** : ce qu'ont fait, un an plus tard, les displays de la même licence au même âge. Haute à partir de +25 % si au moins trois quarts du groupe n'ont pas baissé, moyenne à partir de +8 %. La hausse passée d'une display ne compte qu'autant qu'elle annonçait la suite dans sa licence.
-- **Progression** : depuis le prix de départ, si tu le saisis, et sur toute la période des ventes américaines.
+- **Progression** : depuis le prix de départ, si tu le saisis, et sur toute la période des ventes américaines, à partir du premier relevé après la sortie : les prix de précommande sont écartés.
 - **Édition arrêtée** : aucune source ne le dit. Au-delà de 3 ans, l'appli affiche « sans doute arrêtée », une supposition que tu peux corriger. « Encore imprimée » baisse la priorité d'un cran.
 - **Prix à vérifier** : prix européen plus de deux fois au-dessus ou en dessous de l'américain.
 - **Budget** : au plus un tiers par display et 40 % par licence, d'abord des displays différentes, puis des exemplaires supplémentaires. Port non compris.

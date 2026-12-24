@@ -161,11 +161,13 @@ test("displays reliées seulement sans ambiguïté, puis classées", () => {
   expect(db.select().from(display).all()).toEqual([{ id: 1, tcgplayer: 101, sortie: "2024-11-08", prixDepart: null, edition: null }]);
   expect(sansHistorique(db, ["pokemon"])).toBe(4);
 
-  db.insert(coteUs).values([{ tcgplayer: 101, date: "2025-01-01", montant: 10000 }, { tcgplayer: 101, date: "2026-10-01", montant: 25000 }]).run();
+  db.insert(coteUs).values([{ tcgplayer: 101, date: "2024-10-01", montant: 99999 }, { tcgplayer: 101, date: "2025-01-01", montant: 10000 }, { tcgplayer: 101, date: "2026-10-01", montant: 25000 }]).run();
   expect(enregistrerDisplay(db, 1, schemaDisplay.parse({ prixDepart: "160", edition: "arretee" }))).toBe(true);
   expect(enregistrerDisplay(db, 2, schemaDisplay.parse({ prixDepart: "", edition: "inconnue" }))).toBe(false);
+  // Le prix de précommande du 1er octobre 2024 ne compte pas.
+  expect(classerDisplays(db, null, JOUR)[0]!.suivi.points[0]!.date).toBe("2025-01-01");
   // Une nouvelle mise à jour garde ce que l'utilisateur a saisi.
-  relierDisplays(db, "pokemon", new Map());
+  relierDisplays(db, "pokemon", new Map([[7, "2024-11-08"]]));
   const [l] = classerDisplays(db, null, JOUR);
   expect([l!.nom, l!.estimation.niveau, l!.estimation.depuisDepart, l!.estimation.historique!.rapport]).toEqual(["Surging Sparks Booster Box", "inconnue", 1.25, 2.5]);
 });

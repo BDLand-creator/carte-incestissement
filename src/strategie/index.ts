@@ -153,7 +153,9 @@ export function classerDisplays(db: Db, dollarEnEuro: number | null, jour = aujo
     .where(isNotNull(display.tcgplayer))
     .all()
     .map(({ fiche, display: d }) => {
-      const suivi: Suivi = { id: fiche.id, licence: fiche.licence, sortie: d.sortie, points: points.get(d.tcgplayer!) ?? [] };
+      // Les prix de précommande, souvent spéculatifs, fausseraient la progression.
+      const ventes = (points.get(d.tcgplayer!) ?? []).filter((p) => !d.sortie || p.date >= d.sortie);
+      const suivi: Suivi = { id: fiche.id, licence: fiche.licence, sortie: d.sortie, points: ventes };
       return { id: fiche.id, nom: fiche.nom, licence: fiche.licence, prix: fiche.tendance, prixDepart: d.prixDepart, edition: d.edition, suivi };
     });
   const comparer = comparateur(lignes.map((l) => l.suivi));
