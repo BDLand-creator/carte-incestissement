@@ -340,7 +340,13 @@ small.erreur {
   background: var(--fond);
   border-radius: 6px;
 }
+/* La source d'un prix passe à la ligne plutôt que d'écraser la colonne du produit. */
+td.nombre small {
+  white-space: normal;
+  text-wrap: balance;
+}
 .avec-image {
+  min-width: 260px;
   display: flex;
   align-items: center;
   gap: 12px;
