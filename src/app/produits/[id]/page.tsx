@@ -63,6 +63,7 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
           {LICENCES_CARDMARKET.includes(p.licence) && (
             <Link href={`/produits/${p.id}/image`}>{p.image ? "Changer l'image" : "Choisir une image"}</Link>
           )}
+          <Link href={`/produits/${p.id}/offres`}>Chercher le meilleur prix</Link>
           <Link href={`/produits/${p.id}/modifier`}>Modifier</Link>
           {lignes.length === 0 && (
             <BoutonSupprimer
@@ -169,6 +170,8 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
         </Formulaire>
         <p className="note">
           Le seuil se compare au prix actuel affiché en haut de cette fiche : un prix de repère, pas une annonce.
+          Pour un prix d&apos;achat cible, l&apos;appli cherche aussi chaque jour des annonces sur eBay et CardTrader, si leurs clés sont{" "}
+          <Link href="/reglages#sites">configurées</Link>.
         </p>
       </section>
 

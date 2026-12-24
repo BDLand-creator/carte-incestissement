@@ -86,3 +86,7 @@ export function supprimerProduit(db: Db, id: number): boolean {
     return true;
   });
 }
+
+/** Recherches d'annonces choisies pour un produit. Vide : déduites de son nom. */
+export const modifierRecherche = (db: Db, id: number, recherches: string[]) =>
+  db.update(produit).set({ recherche: recherches.join("\n") || null }).where(eq(produit.id, id)).run();

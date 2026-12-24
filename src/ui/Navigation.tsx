@@ -8,6 +8,7 @@ const PAGES = [
   ["/collection", "Collection"],
   ["/produits", "Produits"],
   ["/catalogue", "Catalogue"],
+  ["/strategie", "Stratégie"],
   ["/alertes", "Alertes"],
   ["/releves", "Relevés"],
   ["/reglages", "Réglages"],

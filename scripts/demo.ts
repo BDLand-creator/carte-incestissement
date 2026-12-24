@@ -9,6 +9,7 @@ import { creerProduit, listerProduits, schemaProduit } from "#catalogue/produits
 import { creerPossession, schemaPossession } from "#collection/possessions.ts";
 import { aujourdhui, ilYA } from "#core/dates.ts";
 import { ouvrirBase } from "#db/client.ts";
+import { CLES } from "#offres/index.ts";
 import { enregistrerReleve, schemaReleve } from "#prix/releves.ts";
 import { enregistrerReglages } from "#reglages/reglages.ts";
 
@@ -74,8 +75,10 @@ creerAlerte(db, display!.id, { etat: "scelle", condition: "variation-30", seuil:
 enregistrerReglages(db, { commission: 1000, port: 500, emballage: 100 });
 console.log(`Base de démonstration créée : ${CHEMIN}`);
 
+// Sans clé non plus : la démonstration ne consomme aucun quota.
+const sansCles = Object.fromEntries(Object.values(CLES).flat().map((c) => [c, ""]));
 // Adresse vide : la démonstration n'envoie jamais d'email, même si ton .env est rempli.
 spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", "3001"], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_PATH: CHEMIN, RELEVE_AUTO: "non", GMAIL_ADRESSE: "", GMAIL_MOT_DE_PASSE: "" },
+  env: { ...process.env, DATABASE_PATH: CHEMIN, RELEVE_AUTO: "non", GMAIL_ADRESSE: "", GMAIL_MOT_DE_PASSE: "", ...sansCles },
 });

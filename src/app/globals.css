@@ -223,7 +223,7 @@ tbody tr:last-child td {
   font-weight: 400;
 }
 
-button, .bouton, input, select {
+button, .bouton, input, select, textarea {
   font: inherit;
   color: inherit;
 }
@@ -280,7 +280,7 @@ form.rangee, form.filtres {
 .champ.large {
   grid-column: 1 / -1;
 }
-input:not([type="file"]), select {
+input:not([type="file"], [type="checkbox"]), select, textarea {
   width: 100%;
   min-height: 38px;
   padding: 6px 10px;
@@ -375,6 +375,7 @@ td.nombre small {
 }
 ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0;
   padding-left: 22px;
@@ -393,4 +394,34 @@ td form.rangee {
   .fiche-carte {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.case {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.risques {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--baisse);
+}
+.liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.annonces td:first-child {
+  min-width: 280px;
+}
+td details {
+  max-width: 60ch;
+}
+td details ul {
+  margin-top: 6px;
+  padding-left: 18px;
 }

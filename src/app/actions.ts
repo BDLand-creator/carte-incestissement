@@ -16,6 +16,7 @@ import {
   creerProduit,
   lireProduit,
   modifierProduit,
+  modifierRecherche,
   schemaProduit,
   supprimerProduit,
 } from "#catalogue/produits.ts";
@@ -41,9 +42,12 @@ import { choisirImage, illustrer } from "#images/choix.ts";
 import { actualiserImages } from "#images/index.ts";
 import { erreursDe, guideEnCache, relever, releverProduit, resumer } from "#prix/automatique.ts";
 import { enregistrerReleve, schemaReleve, supprimerReleve } from "#prix/releves.ts";
-import { enregistrerReglages, schemaReglages } from "#reglages/reglages.ts";
+import { chercherOffres, type ResultatRecherche } from "#offres/index.ts";
+import { lireRecherches } from "#offres/mots.ts";
+import { enregistrerLivraison, enregistrerReglages, schemaLivraison, schemaReglages } from "#reglages/reglages.ts";
 import { LICENCES_CARDMARKET, typeDeCategorie } from "#sources/cardmarket.ts";
 import { ErreurSource } from "#sources/telechargement.ts";
+import { actualiserStrategie, enregistrerDisplay, LICENCES_STRATEGIE, schemaDisplay } from "#strategie/index.ts";
 import type { Identifiants } from "#db/schema.ts";
 import type { EtatFormulaire } from "#ui/Formulaire.tsx";
 
@@ -277,4 +281,41 @@ export async function actionEmailTest(): Promise<EtatFormulaire> {
   if (!erreur) return avecAlertes("Email envoyé, vérifie ta boîte de réception");
   actualiser();
   return { erreurs: { general: erreur } };
+}
+
+export async function actionLivraison(_: EtatFormulaire, d: FormData): Promise<EtatFormulaire> {
+  const saisie = lire(schemaLivraison, champs(d));
+  if (!saisie.ok) return saisie;
+  enregistrerLivraison(base(), saisie.valeur);
+  actualiser();
+  return { message: "Livraison enregistrée" };
+}
+
+/** Champ vide : retour aux recherches déduites du nom. */
+export async function actionRecherches(produitId: number, _: EtatFormulaire, d: FormData): Promise<EtatFormulaire> {
+  if (!lireProduit(base(), produitId)) return DISPARU;
+  modifierRecherche(base(), produitId, lireRecherches(String(d.get("recherche") ?? "")));
+  actualiser();
+  return { message: "Recherches enregistrées" };
+}
+
+export async function actionChercherOffres(produitId: number): Promise<ResultatRecherche | null> {
+  const p = lireProduit(base(), produitId);
+  return p ? chercherOffres(base(), p) : null;
+}
+
+/** Le téléchargement continue en arrière-plan : la page suit son avancement. */
+export async function actionActualiserStrategie(licence: Licence | null): Promise<EtatFormulaire> {
+  if (licence !== null && !LICENCES_STRATEGIE.includes(licence)) return DISPARU;
+  void actualiserStrategie(base(), licence ? [licence] : LICENCES_STRATEGIE);
+  actualiser();
+  return {};
+}
+
+export async function actionDisplay(id: number, _: EtatFormulaire, d: FormData): Promise<EtatFormulaire> {
+  const saisie = lire(schemaDisplay, champs(d));
+  if (!saisie.ok) return saisie;
+  if (!enregistrerDisplay(base(), id, saisie.valeur)) return DISPARU;
+  actualiser();
+  return { message: "Enregistré" };
 }

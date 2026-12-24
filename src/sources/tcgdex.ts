@@ -150,3 +150,17 @@ export async function lireCarte(id: string, langue: LangueCarte, requete: Requet
 }
 
 export type Carte = NonNullable<Awaited<ReturnType<typeof lireCarte>>>;
+
+let traductions: { expire: number; noms: Promise<Map<string, string>> } | null = null;
+
+/** Nom français des extensions, retrouvé par leur nom anglais sans accents ni majuscules. */
+export function nomsFrancais(requete: Requete = reseau): Promise<Map<string, string>> {
+  if (traductions && traductions.expire > Date.now()) return traductions.noms;
+  const noms = Promise.all(["en", "fr"].map((l) => obtenir(`${l}/sets`, z.array(nomExtension), requete))).then(([en, fr]) => {
+    const traduits = new Map(fr?.map((e) => [e.id, e.name]));
+    return new Map(en?.flatMap((e) => (traduits.has(e.id) ? [[sansAccents(e.name), traduits.get(e.id)!] as const] : [])));
+  });
+  noms.catch(() => (traductions = null));
+  traductions = { expire: Date.now() + JOUR, noms };
+  return noms;
+}

@@ -5,7 +5,12 @@ export type Requete = typeof fetch;
 
 /** Pause minimale entre deux requêtes vers un même site, en millisecondes. */
 const PAUSE = 100;
-const PAUSES: Record<string, number> = { "api.scryfall.com": 600 };
+const PAUSES: Record<string, number> = {
+  "api.scryfall.com": 600,
+  // Une de leurs pages limite la liste des offres à un appel par seconde.
+  "api.cardtrader.com": 1000,
+  "api.search.brave.com": 1100,
+};
 const prochaine = new Map<string, number>();
 
 /** `fetch`, sans dépasser le rythme accepté par chaque site. */
@@ -24,18 +29,24 @@ export const reseau: Requete = async (url, init) => {
 /** Erreur dont le message peut être montré tel quel. */
 export class ErreurSource extends Error {}
 
-export async function demander(url: string, requete: Requete, entetes: Record<string, string> = {}) {
+export async function demander(url: string, requete: Requete, entetes: Record<string, string> = {}, corps?: string) {
   const site = new URL(url).hostname;
   let r: Response;
   try {
-    r = await requete(url, { headers: entetes, signal: AbortSignal.timeout(60_000), cache: "no-store" });
+    r = await requete(url, { ...(corps === undefined ? {} : { method: "POST", body: corps }), headers: entetes, signal: AbortSignal.timeout(60_000), cache: "no-store" });
   } catch (e) {
     const delai = e instanceof Error && e.name === "TimeoutError";
     throw new ErreurSource(delai ? `${site} n'a pas répondu à temps` : `${site} est injoignable`);
   }
+  if (r.status === 401 || r.status === 403) throw new ErreurSource(`${site} refuse l'accès (${r.status})`);
+  if (r.status === 429) throw new ErreurSource(`${site} : trop de demandes, réessaie plus tard`);
   if (!r.ok && r.status !== 304 && r.status !== 404) throw new ErreurSource(`${site} a répondu ${r.status}`);
   return r;
 }
+
+/** null si la réponse échoue ou tarde : une information secondaire ne doit pas bloquer une page. */
+export const siRapide = <T>(travail: Promise<T>, delai = 5000): Promise<T | null> =>
+  Promise.race([travail.catch(() => null), new Promise<null>((r) => setTimeout(r, delai, null).unref())]);
 
 export async function lireCorps(r: Response, site: string): Promise<string> {
   try {

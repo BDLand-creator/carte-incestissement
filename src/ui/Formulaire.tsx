@@ -135,6 +135,12 @@ export const Montant = (p: { nom: string; label: string; aide?: string; defaultV
   <Champ {...p} inputMode="decimal" placeholder="0,00" />
 );
 
+export const TexteLong = ({ nom, label, aide, defaultValue }: { nom: string; label: string; aide?: string; defaultValue?: string }) => (
+  <Enveloppe nom={nom} label={label} aide={aide} large>
+    {(a) => <textarea {...a} rows={4} defaultValue={defaultValue} />}
+  </Enveloppe>
+);
+
 export function Selection({
   nom,
   label,

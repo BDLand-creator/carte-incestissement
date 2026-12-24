@@ -17,6 +17,7 @@
     "releve": "node --env-file-if-exists=.env scripts/releve.ts"
   },
   "dependencies": {
+    "7z-wasm": "^1.2.0",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.3",

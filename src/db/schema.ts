@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { cles, CONDITIONS, ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "../core/types.ts";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { cles, CONDITIONS, EDITIONS, ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "../core/types.ts";
 
 // Montants en centimes. Dates en texte AAAA-MM-JJ.
 
@@ -31,6 +31,8 @@ export const produit = sqliteTable(
     sourceValeur: text("source_valeur", { enum: cles(SOURCES_VALEUR) }).notNull().default("cardmarket"),
     /** Adresse d'origine de l'image. null : pas encore cherchée. Vide : retirée par l'utilisateur. */
     image: text("image"),
+    /** Mots cherchés sur les sites de vente, une recherche par ligne. null : déduits du nom. */
+    recherche: text("recherche"),
   },
   (t) => [uniqueIndex("produit_unique").on(t.nom, t.licence, t.extension, t.type, t.langue)],
 );
@@ -97,6 +99,10 @@ export const alerte = sqliteTable("alerte", {
   envoyee: integer("envoyee", { mode: "boolean" }).notNull().default(false),
   /** Date et heure ISO. */
   dernierEnvoi: text("dernier_envoi"),
+  /** Prix cible : une annonce sous le seuil a été signalée, et il y en a encore une. */
+  offreEnvoyee: integer("offre_envoyee", { mode: "boolean" }).notNull().default(false),
+  /** Jour de la dernière recherche d'annonces. */
+  offreVerifieeLe: text("offre_verifiee_le"),
 });
 
 /** Journal des emails. */
@@ -127,6 +133,9 @@ export const reglage = sqliteTable("reglage", {
   commission: integer("commission"),
   port: integer("port"),
   emballage: integer("emballage"),
+  /** Livraison, transmise aux sites pour calculer le port. */
+  pays: text("pays", { enum: ["FR", "ES"] }).notNull().default("FR"),
+  codePostal: text("code_postal").notNull().default(""),
 });
 
 /** Catalogue Cardmarket : le scellé, et les cartes des licences qui n'ont pas d'autre source de fiches. */
@@ -162,6 +171,46 @@ export const catalogueImage = sqliteTable(
     url: text("url").notNull(),
   },
   (t) => [index("image_numero").on(t.licence, t.numero), index("image_groupe").on(t.groupe)],
+);
+
+/** Fiches CardTrader qui correspondent à une fiche Cardmarket. */
+export const ficheCardtrader = sqliteTable(
+  "fiche_cardtrader",
+  {
+    cardmarket: integer("cardmarket").notNull(),
+    fiche: integer("fiche").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.cardmarket, t.fiche] })],
+);
+
+/** Extensions de CardTrader dont les fiches ont été lues. */
+export const extensionCardtrader = sqliteTable("extension_cardtrader", {
+  id: integer("id").primaryKey(),
+  lueLe: text("lue_le").notNull(),
+});
+
+/** Displays de Cardmarket : ce que le catalogue ne dit pas. */
+export const display = sqliteTable("display", {
+  /** Numéro de la fiche Cardmarket. */
+  id: integer("id").primaryKey(),
+  /** Produit TCGplayer identique, qui donne l'historique. */
+  tcgplayer: integer("tcgplayer"),
+  sortie: text("sortie"),
+  /** Saisi par l'utilisateur. */
+  prixDepart: integer("prix_depart"),
+  /** Saisi par l'utilisateur. null : inconnu. */
+  edition: text("edition", { enum: cles(EDITIONS) }),
+});
+
+/** Prix des ventes récentes aux États-Unis, en centimes de dollar, un point par trimestre. */
+export const coteUs = sqliteTable(
+  "cote_us",
+  {
+    tcgplayer: integer("tcgplayer").notNull(),
+    date: text("date").notNull(),
+    montant: integer("montant").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tcgplayer, t.date] })],
 );
 
 /** Version déjà lue de chaque groupe de TCGCSV. */

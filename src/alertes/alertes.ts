@@ -38,7 +38,7 @@ export function creerAlerte(db: Db, produitId: number, a: SaisieAlerte): s.Lectu
 
 /** Une alerte remise en marche repart de zéro : elle prévient si son seuil est atteint. */
 export const activerAlerte = (db: Db, id: number, active: boolean) =>
-  db.update(alerte).set(active ? { active, envoyee: false } : { active }).where(eq(alerte.id, id)).run();
+  db.update(alerte).set(active ? { active, envoyee: false, offreEnvoyee: false, offreVerifieeLe: null } : { active }).where(eq(alerte.id, id)).run();
 
 export const supprimerAlerte = (db: Db, id: number) => db.delete(alerte).where(eq(alerte.id, id)).run();
 
@@ -81,7 +81,7 @@ const JOURNAL_MAX = 100;
 export const listerEnvois = (db: Db, limite = 20) => db.select().from(envoi).orderBy(desc(envoi.id)).limit(limite).all();
 
 /** Envoie, journalise, et renvoie l'erreur éventuelle. */
-async function expedier(db: Db, envoyer: Envoyer, m: Message, contenu: string): Promise<string | null> {
+export async function expedier(db: Db, envoyer: Envoyer, m: Message, contenu: string): Promise<string | null> {
   let erreur: string | null = null;
   try {
     await envoyer(m);

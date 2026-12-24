@@ -47,6 +47,12 @@ export const CONDITIONS = {
   "variation-30": "Variation sur 30 jours",
 } as const;
 
+/** Un display encore imprimé peut être réassorti, ce qui freine son prix. */
+export const EDITIONS = {
+  arretee: "Arrêtée",
+  "en-cours": "Encore imprimée",
+} as const;
+
 export type Licence = keyof typeof LICENCES;
 export type TypeProduit = keyof typeof TYPES;
 export type Langue = keyof typeof LANGUES;
@@ -54,6 +60,7 @@ export type Langue = keyof typeof LANGUES;
 export type LangueCarte = Exclude<Langue, "aucune">;
 export type Etat = keyof typeof ETATS;
 export type SourceValeur = keyof typeof SOURCES_VALEUR;
+export type Edition = keyof typeof EDITIONS;
 export type Condition = keyof typeof CONDITIONS;
 
 /** Clés d'un dictionnaire de libellés, typées pour zod et Drizzle. */
