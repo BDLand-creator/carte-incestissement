@@ -1,0 +1,16 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Données personnelles : jamais dans le dépôt
+/data/
+*.db
+*.db-shm
+*.db-wal
+collection*.csv
+
+# Clés d'API
+.env
+.env.*
+!.env.example

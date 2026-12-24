@@ -2,7 +2,38 @@
 
 Application personnelle pour enregistrer une collection de cartes à collectionner et de Lego (surtout du scellé), suivre sa valeur et recevoir une alerte email quand les prix bougent. Marchés visés : France et Espagne.
 
-> **État : en conception.** Le dépôt ne contient pas encore de code. Ce document décrit ce qui est prévu.
+> **État : étape 1 sur 8 terminée.** La collection, la saisie manuelle des prix, le tableau de bord et le CSV fonctionnent. Le reste de ce document décrit ce qui est prévu.
+
+## Démarrer
+
+Il faut [Node.js](https://nodejs.org) 22.18 ou plus récent.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+L'appli s'ouvre sur <http://127.0.0.1:3000>. Elle n'a pas de mot de passe et n'est accessible que depuis cet ordinateur.
+
+| Commande | Effet |
+|---|---|
+| `npm run demo` | Ouvre l'appli sur <http://127.0.0.1:3001> avec des données fictives, sans toucher à ta base |
+| `npm test` | Lance les tests |
+| `npm run typecheck` | Vérifie les types |
+| `npm run db:generate` | Crée la migration après une modification du schéma. Elle s'applique au démarrage suivant |
+
+**Sauvegarde** : toutes les données sont dans le dossier `data/`, exclu du dépôt. Arrête l'appli, puis copie ce dossier. L'export CSV contient la collection, mais pas l'historique des prix.
+
+## Règles de calcul
+
+- **Prix retenu** : celui du relevé le plus récent pour l'état possédé. On prend la tendance, sinon la moyenne 30 jours, sinon le prix bas.
+- **Investi** : prix d'achat unitaire × quantité + frais d'achat de la ligne.
+- **Plus-value nette** : plus-value brute, moins la commission en %, moins le port et l'emballage de chaque article. Elle reste inconnue tant que ces trois frais ne sont pas saisis dans les réglages.
+- **Évolution** : seules sont comparées les lignes qui ont un prix aux deux dates, avec la même source et le même type de prix.
+- **Donnée absente** : affichée « inconnu », exclue des totaux et signalée.
 
 ## Périmètre
 
@@ -11,7 +42,7 @@ Application personnelle pour enregistrer une collection de cartes à collectionn
 - **Support** : PC d'abord, puis téléphone (responsive, puis PWA).
 - **Plus tard** : Playmobil, manga, achat depuis l'appli.
 
-## Fonctionnalités prévues (V1)
+## Fonctionnalités de la V1
 
 - **Catalogue** : recherche par licence, extension, type (display, ETB, coffret, carte, set) et langue.
 - **Collection** : quantité, langue, état, prix d'achat, frais, date, vendeur, lieu de stockage. Import et export CSV.
@@ -39,36 +70,44 @@ Application personnelle pour enregistrer une collection de cartes à collectionn
 
 Les conditions d'utilisation, les limites et la couverture (langues, scellé) de chaque source restent à vérifier avant de coder son connecteur. Un prix Cardmarket peut mélanger plusieurs langues : l'appli l'indiquera et permettra une saisie manuelle.
 
-## Architecture prévue
+## Architecture
 
 TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 
 ```
 /src
-  /core          types, devise, calcul des frais
-  /sources       un connecteur par source, même interface
-  /catalogue
-  /collection
-  /prix          relevés, historique
-  /alertes       règles, envoi d'email
-  /estimation    lit les méthodes de /prompts
-  /ui
-/prompts         une méthode d'estimation par licence, modifiable à tout moment
+  /core              types, montants, dates, calculs
+  /db                schéma et ouverture de la base
+  /catalogue         produits
+  /collection        possessions, import et export CSV
+  /prix              relevés, historique
+  /reglages          frais de vente
+  /tableau-de-bord   totaux, évolution, répartition
+  /ui                composants
+  /app               pages
+  /sources           (à venir) un connecteur par source, même interface
+  /alertes           (à venir) règles, envoi d'email
+  /estimation        (à venir) lit les méthodes de /prompts
+/drizzle             migrations de la base
+/scripts             démonstration
+/tests
+/prompts             (à venir) une méthode d'estimation par licence
 ```
 
 ### Modèle de données
 
 | Table | Contenu |
 |---|---|
-| `produit` | licence, extension, type, langue, date de sortie, prix public, identifiants externes |
-| `possession` | produit, quantité, état, prix d'achat, frais, date, stockage |
-| `releve_prix` | produit, source, date, prix bas, tendance, moyenne 30 jours, devise |
+| `produit` | nom, licence, extension, type, langue, date de sortie, prix public, identifiants externes |
+| `possession` | produit, quantité, état, prix d'achat, frais, date, vendeur, stockage |
+| `releve_prix` | produit, état, source, date, prix bas, tendance, moyenne 30 jours, devise |
 | `alerte` | produit, condition, seuil, dernier envoi |
 | `vente` | possession, prix, frais, port, date |
+| `reglage` | commission, port, emballage |
 
 ## Feuille de route
 
-- [ ] 1. Schéma, saisie manuelle de la collection et des prix, tableau de bord
+- [x] 1. Schéma, saisie manuelle de la collection et des prix, tableau de bord
 - [ ] 2. Import Cardmarket et relevé quotidien (Pokémon d'abord)
 - [ ] 3. Autres licences de cartes
 - [ ] 4. Alertes email

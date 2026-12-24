@@ -1,0 +1,152 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { actionReleve, actionSupprimerProduit, actionSupprimerReleve } from "#app/actions.ts";
+import { lireProduit } from "#catalogue/produits.ts";
+import { afficherEuros } from "#core/argent.ts";
+import { prixActuel } from "#core/calculs.ts";
+import { afficherDate, aujourdhui } from "#core/dates.ts";
+import { ETATS, LANGUES, LICENCES, TYPES, type Etat } from "#core/types.ts";
+import { base } from "#db/client.ts";
+import { listerReleves } from "#prix/releves.ts";
+import { lignesValorisees } from "#tableau-de-bord/synthese.ts";
+import { Inconnu, Origine } from "#ui/Affichage.tsx";
+import { BoutonSupprimer } from "#ui/BoutonSupprimer.tsx";
+import { etatParDefaut } from "#ui/ChampsPossession.tsx";
+import { Champ, Formulaire, Montant, Selection } from "#ui/Formulaire.tsx";
+import { TableCollection } from "#ui/TableCollection.tsx";
+import { trouver } from "#ui/trouver.ts";
+
+export const metadata: Metadata = { title: "Fiche produit" };
+
+const SOURCES = ["Cardmarket", "eBay", "CardTrader", "BrickLink", "Leboncoin", "Vinted"];
+
+export default async function FicheProduit({ params }: PageProps<"/produits/[id]">) {
+  const p = trouver((await params).id, (id) => lireProduit(base(), id));
+  const jour = aujourdhui();
+  const releves = listerReleves(base(), p.id);
+  const lignes = lignesValorisees(base(), jour).filter((l) => l.produit.id === p.id);
+
+  // Un prix par état possédé ou relevé.
+  const etats = (Object.keys(ETATS) as Etat[]).filter(
+    (e) => releves.some((r) => r.etat === e) || lignes.some((l) => l.possession.etat === e),
+  );
+  const montant = (n: number | null) => (n === null ? "" : afficherEuros(n));
+
+  return (
+    <>
+      <div className="entete">
+        <div>
+          <h1>{p.nom}</h1>
+          <p className="note">
+            {[LICENCES[p.licence], p.extension, TYPES[p.type], LANGUES[p.langue]].filter(Boolean).join(" · ")}
+            {p.dateSortie && ` · sortie le ${afficherDate(p.dateSortie)}`}
+            {p.prixPublic !== null && ` · prix public ${afficherEuros(p.prixPublic)}`}
+          </p>
+        </div>
+        <div className="rangee">
+          <Link href={`/produits/${p.id}/modifier`}>Modifier</Link>
+          {lignes.length === 0 && (
+            <BoutonSupprimer
+              action={actionSupprimerProduit.bind(null, p.id)}
+              question={`Supprimer « ${p.nom} » et tout son historique de prix ?`}
+            />
+          )}
+          <Link href={`/collection/nouvelle?produit=${p.id}`} className="bouton principal">
+            Ajouter à ma collection
+          </Link>
+        </div>
+      </div>
+
+      <section className="carte">
+        <h2>Prix actuel</h2>
+        {etats.length === 0 ? (
+          <p>
+            <Inconnu /> : aucun prix saisi pour l&apos;instant.
+          </p>
+        ) : (
+          <div className="chiffres">
+            {etats.map((e) => {
+              const prix = prixActuel(releves.filter((r) => r.etat === e && r.devise === "EUR"), jour);
+              return (
+                <div key={e}>
+                  <h3>{ETATS[e]}</h3>
+                  <strong>{prix ? afficherEuros(prix.montant) : <Inconnu />}</strong>
+                  {prix && <Origine prix={prix} />}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="carte">
+        <h2>Dans ma collection</h2>
+        {lignes.length === 0 ? <p>Tu ne possèdes pas ce produit.</p> : <TableCollection lignes={lignes} sansProduit />}
+      </section>
+
+      <section className="carte">
+        <h2>Saisir un prix</h2>
+        <Formulaire action={actionReleve.bind(null, p.id)} bouton="Enregistrer le prix" viderApres>
+          <Selection
+            nom="etat"
+            label="État"
+            options={ETATS}
+            defaultValue={lignes[0]?.possession.etat ?? etatParDefaut(p.type)}
+          />
+          <Champ
+            nom="source"
+            label="Source"
+            suggestions={SOURCES}
+            aide={p.licence === "lego" ? undefined : "Un prix Cardmarket peut mélanger plusieurs langues"}
+          />
+          <Champ nom="date" label="Date" type="date" max={jour} defaultValue={jour} />
+          <Montant nom="tendance" label="Tendance (€)" aide="Prix retenu en priorité" />
+          <Montant nom="moyenne30" label="Moyenne 30 j (€)" aide="Retenue s'il n'y a pas de tendance" />
+          <Montant nom="prixBas" label="Prix bas (€)" aide="Retenu en dernier" />
+        </Formulaire>
+        <p className="note">Un second prix le même jour, pour le même état et la même source, remplace le premier.</p>
+      </section>
+
+      <section className="carte">
+        <h2>Historique des prix</h2>
+        {releves.length === 0 ? (
+          <p>Aucun relevé.</p>
+        ) : (
+          <div className="defile">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Source</th>
+                  <th>État</th>
+                  <th className="nombre">Tendance</th>
+                  <th className="nombre">Moyenne 30 j</th>
+                  <th className="nombre">Prix bas</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {releves.map((r) => (
+                  <tr key={r.id}>
+                    <td>{afficherDate(r.date)}</td>
+                    <td>{r.source}</td>
+                    <td>{ETATS[r.etat]}</td>
+                    <td className="nombre">{montant(r.tendance)}</td>
+                    <td className="nombre">{montant(r.moyenne30)}</td>
+                    <td className="nombre">{montant(r.prixBas)}</td>
+                    <td className="nombre">
+                      <BoutonSupprimer
+                        action={actionSupprimerReleve.bind(null, r.id)}
+                        question={`Supprimer le relevé ${r.source} du ${afficherDate(r.date)} ?`}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
