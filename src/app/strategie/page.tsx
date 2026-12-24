@@ -38,6 +38,20 @@ function Edition({ l }: { l: LigneDisplay }) {
   );
 }
 
+function Historique({ l }: { l: Pick<LigneDisplay, "estimation"> }) {
+  const h = l.estimation.historique;
+  if (!h) return <Inconnu />;
+  return (
+    <>
+      {afficherRapport(h.rapport)}
+      <small>
+        {periode(h)}
+        {h.depuisSortie && ", depuis la sortie"}
+      </small>
+    </>
+  );
+}
+
 export default async function Strategie({ searchParams }: PageProps<"/strategie">) {
   const params = await searchParams;
   const un = (k: string) => [params[k]].flat()[0]?.trim() ?? "";
@@ -129,6 +143,7 @@ export default async function Strategie({ searchParams }: PageProps<"/strategie"
                       <thead>
                         <tr>
                           <th>Display</th>
+                          <th className="nombre">Ventes américaines</th>
                           <th className="nombre">Quantité</th>
                           <th className="nombre">Prix unitaire</th>
                           <th className="nombre">Total</th>
@@ -140,8 +155,11 @@ export default async function Strategie({ searchParams }: PageProps<"/strategie"
                             <td>
                               <Link href={`/strategie/${l.id}`}>{l.nom}</Link>
                               <small>
-                                {LICENCES[l.licence]}, priorité {NIVEAUX[l.estimation.niveau].toLowerCase()}
+                                {LICENCES[l.licence]}, priorité {NIVEAUX[l.estimation.niveau].toLowerCase()}, confiance {l.estimation.confiance}
                               </small>
+                            </td>
+                            <td className="nombre">
+                              <Historique l={l} />
                             </td>
                             <td className="nombre">{quantite}</td>
                             <td className="nombre">{afficherEuros(l.prix)}</td>
@@ -244,17 +262,7 @@ export default async function Strategie({ searchParams }: PageProps<"/strategie"
                           )}
                         </td>
                         <td className="nombre">
-                          {e.historique ? (
-                            <>
-                              {afficherRapport(e.historique.rapport)}
-                              <small>
-                                {periode(e.historique)}
-                                {e.historique.depuisSortie && ", depuis la sortie"}
-                              </small>
-                            </>
-                          ) : (
-                            <Inconnu />
-                          )}
+                          <Historique l={l} />
                         </td>
                       </tr>
                     );
