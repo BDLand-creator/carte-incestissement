@@ -33,7 +33,7 @@ export function evolution(lignes: LigneValorisee[], jours: number, date: string)
   for (const { possession: o, historique, bilan } of lignes) {
     const ancien = bilan.prix && prixAnterieur(historique, bilan.prix, jours, date);
     if (ancien === null) continue;
-    avant += ancien * o.quantite;
+    avant += ancien.montant * o.quantite;
     maintenant += bilan.valeur!;
     comparees++;
   }

@@ -94,7 +94,7 @@ describe("prix antérieur", () => {
       releve({ id: 2, date: "2026-01-24", tendance: 110 }),
       releve({ id: 3, date: "2026-01-25", tendance: 115 }),
     ];
-    expect(prixAnterieur(rs, actuel, 7, "2026-01-31")).toBe(110);
+    expect(prixAnterieur(rs, actuel, 7, "2026-01-31")?.montant).toBe(110);
   });
   test("ne compare ni deux sources ni deux bases différentes", () => {
     expect(prixAnterieur([releve({ tendance: 100, source: "eBay" })], actuel, 7, "2026-01-31")).toBeNull();

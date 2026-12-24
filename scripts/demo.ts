@@ -4,7 +4,8 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { creerProduit, schemaProduit } from "#catalogue/produits.ts";
+import { creerAlerte } from "#alertes/alertes.ts";
+import { creerProduit, listerProduits, schemaProduit } from "#catalogue/produits.ts";
 import { creerPossession, schemaPossession } from "#collection/possessions.ts";
 import { aujourdhui, ilYA } from "#core/dates.ts";
 import { ouvrirBase } from "#db/client.ts";
@@ -67,10 +68,14 @@ for (const e of exemples) {
       schemaReleve.parse({ etat, source: "Prix fictif", date: ilYA(Number(jours), jour), tendance }),
     );
 }
+const [display] = listerProduits(db, { q: "display a", langue: "fr" });
+creerAlerte(db, display!.id, { etat: "scelle", condition: "seuil-haut", seuil: 20000 });
+creerAlerte(db, display!.id, { etat: "scelle", condition: "variation-30", seuil: 500 });
 enregistrerReglages(db, { commission: 1000, port: 500, emballage: 100 });
 console.log(`Base de démonstration créée : ${CHEMIN}`);
 
+// Adresse vide : la démonstration n'envoie jamais d'email, même si ton .env est rempli.
 spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", "3001"], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_PATH: CHEMIN, RELEVE_AUTO: "non" },
+  env: { ...process.env, DATABASE_PATH: CHEMIN, RELEVE_AUTO: "non", GMAIL_ADRESSE: "", GMAIL_MOT_DE_PASSE: "" },
 });

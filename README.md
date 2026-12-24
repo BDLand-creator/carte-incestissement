@@ -2,7 +2,7 @@
 
 Application personnelle pour enregistrer une collection de cartes à collectionner et de Lego (surtout du scellé), suivre sa valeur et recevoir une alerte email quand les prix bougent. Marchés visés : France et Espagne.
 
-> **État : étape 3 sur 8 terminée.** La collection, le tableau de bord, le CSV et le relevé quotidien des prix fonctionnent pour Pokémon, One Piece, Yu-Gi-Oh!, Magic et Dragon Ball Fusion World. Le reste de ce document décrit ce qui est prévu.
+> **État : étape 4 sur 8 terminée.** La collection, le tableau de bord, le CSV, le relevé quotidien des prix et les alertes email fonctionnent pour Pokémon, One Piece, Yu-Gi-Oh!, Magic et Dragon Ball Fusion World. Le reste de ce document décrit ce qui est prévu.
 
 ## Démarrer
 
@@ -21,7 +21,7 @@ L'appli s'ouvre sur <http://127.0.0.1:3000>. Elle n'a pas de mot de passe et n'e
 | Commande | Effet |
 |---|---|
 | `npm run demo` | Ouvre l'appli sur <http://127.0.0.1:3001> avec des données fictives, sans toucher à ta base |
-| `npm run releve` | Relève les prix du jour sans ouvrir l'appli |
+| `npm run releve` | Relève les prix du jour et envoie les alertes sans ouvrir l'appli |
 | `npm test` | Lance les tests |
 | `npm run typecheck` | Vérifie les types |
 | `npm run db:generate` | Crée la migration après une modification du schéma. Elle s'applique au démarrage suivant |
@@ -65,6 +65,36 @@ schtasks /create /tn "Releve collection" /sc daily /st 09:00 /tr "cmd /c cd /d C
 - Quand plusieurs fiches portent le même nom, rien ne les distingue dans les fichiers. L'appli les numérote et donne un lien vers la page Cardmarket pour vérifier.
 - Pour One Piece et Dragon Ball, les éditions « Non-English » ont leurs propres fiches et leurs propres prix.
 - Pour Magic, le prix d'une carte française ou japonaise est celui de la fiche commune à toutes les langues. Les foils gravées (*etched*) n'ont pas de prix automatique.
+
+## Alertes email
+
+Une alerte se crée sur la fiche d'un produit, possédé ou non. La page **Alertes** les réunit, avec les produits suivis sans être possédés.
+
+| Condition | L'email part quand |
+|---|---|
+| Seuil haut | le prix atteint ou dépasse le seuil |
+| Seuil bas, prix d'achat cible | le prix atteint le seuil ou passe en dessous |
+| Variation sur 7 ou 30 jours | le prix a bougé d'au moins X %, à la hausse ou à la baisse |
+
+**Configurer Gmail**
+
+1. Active la [validation en deux étapes](https://myaccount.google.com/signinoptions/two-step-verification) de ton compte Google.
+2. Crée un [mot de passe d'application](https://myaccount.google.com/apppasswords). Changer le mot de passe du compte l'annule : il faut alors en créer un autre.
+3. Ajoute ces lignes au fichier `.env`, à la racine du dossier (modèle : `.env.example`) :
+
+   ```
+   GMAIL_ADRESSE=toi@gmail.com
+   GMAIL_MOT_DE_PASSE=abcd efgh ijkl mnop
+   ```
+
+4. Relance l'appli, puis clique sur **Envoyer un email de test** dans les réglages. Pour recevoir les alertes à une autre adresse, ajoute `ALERTES_DESTINATAIRE`.
+
+**Fonctionnement**
+- La vérification a lieu au lancement de l'appli puis toutes les heures, après chaque prix saisi, et avec `npm run releve`. Un seul email regroupe toutes les alertes d'une vérification.
+- Une alerte part une fois, puis se réarme quand le prix repasse de l'autre côté du seuil.
+- Si l'envoi échoue, l'erreur s'affiche dans l'appli et l'envoi est retenté à la vérification suivante, tant que le prix remplit encore la condition.
+- Le seuil se compare au prix retenu pour l'état choisi (voir les règles de calcul). C'est un prix de repère, pas une annonce.
+- Une variation compare au dernier relevé d'il y a au moins 7 ou 30 jours. L'email donne sa date. Sans relevé assez ancien, l'alerte attend.
 
 ## Images
 
@@ -136,11 +166,11 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
   /collection        possessions, import et export CSV
   /prix              relevés, historique
   /sources           un fichier par site : Cardmarket, TCGdex, Scryfall, YGOPRODeck, TCGCSV
+  /alertes           règles, vérification, envoi d'email
   /reglages          frais de vente
   /tableau-de-bord   totaux, évolution, répartition
   /ui                composants
   /app               pages
-  /alertes           (à venir) règles, envoi d'email
   /estimation        (à venir) lit les méthodes de /prompts
 /drizzle             migrations de la base
 /scripts             démonstration
@@ -158,7 +188,8 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 | `catalogue_cardmarket` | scellé avec son dernier prix ; cartes One Piece, Yu-Gi-Oh! et Dragon Ball |
 | `catalogue_image`, `groupe_image` | images disponibles, version de chaque groupe déjà lu |
 | `fichier_source`, `passage` | version des fichiers téléchargés, journal des relevés |
-| `alerte` | produit, condition, seuil, dernier envoi |
+| `alerte` | produit, état, condition, seuil, active, déjà envoyée, dernier envoi |
+| `envoi` | journal des emails : date, contenu, erreur |
 | `vente` | possession, prix, frais, port, date |
 | `reglage` | commission, port, emballage |
 
@@ -167,7 +198,7 @@ TypeScript, Next.js, SQLite (Drizzle) et Vitest.
 - [x] 1. Schéma, saisie manuelle de la collection et des prix, tableau de bord
 - [x] 2. Import Cardmarket et relevé quotidien (Pokémon d'abord)
 - [x] 3. Autres licences de cartes
-- [ ] 4. Alertes email
+- [x] 4. Alertes email
 - [ ] 5. Recherche du meilleur prix (eBay d'abord)
 - [ ] 6. Lego
 - [ ] 7. Estimation et stratégies

@@ -39,6 +39,14 @@ export const SOURCES_VALEUR = {
   manuel: "Mes prix saisis à la main",
 } as const;
 
+export const CONDITIONS = {
+  "seuil-haut": "Seuil haut",
+  "seuil-bas": "Seuil bas",
+  "prix-cible": "Prix d'achat cible",
+  "variation-7": "Variation sur 7 jours",
+  "variation-30": "Variation sur 30 jours",
+} as const;
+
 export type Licence = keyof typeof LICENCES;
 export type TypeProduit = keyof typeof TYPES;
 export type Langue = keyof typeof LANGUES;
@@ -46,6 +54,7 @@ export type Langue = keyof typeof LANGUES;
 export type LangueCarte = Exclude<Langue, "aucune">;
 export type Etat = keyof typeof ETATS;
 export type SourceValeur = keyof typeof SOURCES_VALEUR;
+export type Condition = keyof typeof CONDITIONS;
 
 /** Clés d'un dictionnaire de libellés, typées pour zod et Drizzle. */
 export function cles<T extends Record<string, string>>(dico: T) {

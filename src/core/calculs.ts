@@ -67,13 +67,13 @@ export function prixAnterieur(
   actuel: PrixRetenu,
   jours: number,
   date: string,
-): number | null {
+): { montant: number; date: string } | null {
   const limite = ilYA(jours, date);
   if (actuel.date <= limite) return null;
   const ancien = releves
     .filter((r) => r.date <= limite && r.source === actuel.source && r[actuel.base] !== null)
     .sort(plusRecent)[0];
-  return ancien ? ancien[actuel.base] : null;
+  return ancien ? { montant: ancien[actuel.base]!, date: ancien.date } : null;
 }
 
 export type FraisDeVente = {

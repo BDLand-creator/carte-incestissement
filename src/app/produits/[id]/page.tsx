@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { listerAlertes } from "#alertes/alertes.ts";
 import {
+  actionCreerAlerte,
   actionDelier,
   actionReleve,
   actionSourceValeur,
@@ -11,7 +13,7 @@ import { lireProduit } from "#catalogue/produits.ts";
 import { afficherEuros } from "#core/argent.ts";
 import { prixActuel, relevesRetenus } from "#core/calculs.ts";
 import { afficherDate, aujourdhui } from "#core/dates.ts";
-import { ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "#core/types.ts";
+import { CONDITIONS, ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "#core/types.ts";
 import { base } from "#db/client.ts";
 import { listerReleves } from "#prix/releves.ts";
 import { LICENCES_CARDMARKET, pageCardmarket } from "#sources/cardmarket.ts";
@@ -20,6 +22,7 @@ import { Inconnu, Origine } from "#ui/Affichage.tsx";
 import { BoutonSupprimer } from "#ui/BoutonSupprimer.tsx";
 import { etatParDefaut } from "#ui/ChampsPossession.tsx";
 import { Champ, Formulaire, Montant, Selection } from "#ui/Formulaire.tsx";
+import { TableAlertes } from "#ui/TableAlertes.tsx";
 import { TableCollection } from "#ui/TableCollection.tsx";
 import { Vignette } from "#ui/Vignette.tsx";
 import { trouver } from "#ui/trouver.ts";
@@ -34,6 +37,9 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
   const lien = p.identifiantsExternes.cardmarket;
   const releves = listerReleves(base(), p.id);
   const lignes = lignesValorisees(base(), jour).filter((l) => l.produit.id === p.id);
+
+  const alertes = listerAlertes(base(), jour, p.id);
+  const etatPropose = lignes[0]?.possession.etat ?? etatParDefaut(p.type);
 
   // Un prix par état possédé ou relevé.
   const etats = (Object.keys(ETATS) as Etat[]).filter(
@@ -61,7 +67,7 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
           {lignes.length === 0 && (
             <BoutonSupprimer
               action={actionSupprimerProduit.bind(null, p.id)}
-              question={`Supprimer « ${p.nom} » et tout son historique de prix ?`}
+              question={`Supprimer « ${p.nom} », son historique de prix et ses alertes ?`}
             />
           )}
           <Link href={`/collection/nouvelle?produit=${p.id}`} className="bouton principal">
@@ -143,6 +149,29 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
         {lignes.length === 0 ? <p>Tu ne possèdes pas ce produit.</p> : <TableCollection lignes={lignes} sansProduit />}
       </section>
 
+      <section className="carte" id="alertes">
+        <h2>Alertes par email</h2>
+        {alertes.length > 0 && <TableAlertes lignes={alertes} sansProduit />}
+        <Formulaire action={actionCreerAlerte.bind(null, p.id)} bouton="Créer l'alerte" viderApres>
+          <Selection
+            nom="condition"
+            label="Condition"
+            options={CONDITIONS}
+            defaultValue={lignes.length ? "seuil-haut" : "prix-cible"}
+          />
+          <Champ
+            nom="seuil"
+            label="Seuil"
+            inputMode="decimal"
+            aide="En euros, ou en % pour une variation, à la hausse comme à la baisse"
+          />
+          <Selection nom="etat" label="État" options={ETATS} defaultValue={etatPropose} />
+        </Formulaire>
+        <p className="note">
+          Le seuil se compare au prix actuel affiché en haut de cette fiche : un prix de repère, pas une annonce.
+        </p>
+      </section>
+
       <section className="carte">
         <h2>Saisir un prix</h2>
         <Formulaire action={actionReleve.bind(null, p.id)} bouton="Enregistrer le prix" viderApres>
@@ -150,7 +179,7 @@ export default async function FicheProduit({ params }: PageProps<"/produits/[id]
             nom="etat"
             label="État"
             options={ETATS}
-            defaultValue={lignes[0]?.possession.etat ?? etatParDefaut(p.type)}
+            defaultValue={etatPropose}
           />
           <Champ
             nom="source"

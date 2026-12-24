@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { cles, ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "../core/types.ts";
+import { cles, CONDITIONS, ETATS, LANGUES, LICENCES, SOURCES_VALEUR, TYPES, type Etat } from "../core/types.ts";
 
 // Montants en centimes. Dates en texte AAAA-MM-JJ.
 
@@ -83,18 +83,29 @@ export const relevePrix = sqliteTable(
   ],
 );
 
-/** Utilisée à partir de l'étape 4. */
 export const alerte = sqliteTable("alerte", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   produitId: integer("produit_id")
     .notNull()
     .references(() => produit.id, { onDelete: "cascade" }),
-  condition: text("condition", {
-    enum: ["seuil-haut", "seuil-bas", "variation", "prix-cible"],
-  }).notNull(),
-  /** Centimes, ou centièmes de pour cent pour « variation ». */
+  etat: text("etat", { enum: cles(ETATS) }).notNull().default("scelle"),
+  condition: text("condition", { enum: cles(CONDITIONS) }).notNull(),
+  /** Centimes, ou centièmes de pour cent pour une variation. */
   seuil: integer("seuil").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  /** L'email est parti et le prix n'est pas encore repassé de l'autre côté du seuil. */
+  envoyee: integer("envoyee", { mode: "boolean" }).notNull().default(false),
+  /** Date et heure ISO. */
   dernierEnvoi: text("dernier_envoi"),
+});
+
+/** Journal des emails. */
+export const envoi = sqliteTable("envoi", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Date et heure ISO. */
+  moment: text("moment").notNull(),
+  contenu: text("contenu").notNull(),
+  erreur: text("erreur"),
 });
 
 /** Pas encore d'écran de saisie. */

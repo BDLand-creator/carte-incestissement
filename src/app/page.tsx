@@ -6,6 +6,7 @@ import { base } from "#db/client.ts";
 import { etatReleves } from "#prix/automatique.ts";
 import { synthese } from "#tableau-de-bord/synthese.ts";
 import { Ecart, Inconnu } from "#ui/Affichage.tsx";
+import { EtatEmail } from "#ui/EtatEmail.tsx";
 import { Repartition } from "#ui/Repartition.tsx";
 
 export default function TableauDeBord() {
@@ -18,6 +19,7 @@ export default function TableauDeBord() {
     return (
       <>
         <h1>Tableau de bord</h1>
+        <EtatEmail />
         <section className="carte vide">
           <p>Ta collection est vide. Cherche un produit Pokémon dans le catalogue ou crée-le à la main, puis ajoute-le à ta collection.</p>
           <div className="rangee">
@@ -47,6 +49,7 @@ export default function TableauDeBord() {
           Le dernier relevé a échoué. {releves.erreurs.join(". ")}. <Link href="/releves">Réessayer</Link>
         </p>
       )}
+      <EtatEmail />
 
       <section className="carte chiffres">
         <div className="vedette">

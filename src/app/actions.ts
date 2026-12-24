@@ -3,6 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
+  activerAlerte,
+  creerAlerte,
+  envoyerTest,
+  resumerVerification,
+  schemaAlerte,
+  supprimerAlerte,
+  verifierAlertes,
+} from "#alertes/alertes.ts";
+import { envoyeur } from "#alertes/email.ts";
+import {
   creerProduit,
   lireProduit,
   modifierProduit,
@@ -40,6 +50,13 @@ import type { EtatFormulaire } from "#ui/Formulaire.tsx";
 const champs = (d: FormData) => Object.fromEntries([...d].filter(([, v]) => typeof v === "string"));
 const actualiser = () => revalidatePath("/", "layout");
 const DISPARU = { erreurs: { general: "Cet élément n'existe plus. Recharge la page." } };
+
+/** Message de réussite, suivi du sort des alertes que ce changement a déclenchées. */
+async function avecAlertes(message: string): Promise<EtatFormulaire> {
+  const alertes = resumerVerification(await verifierAlertes(base()));
+  actualiser();
+  return { message: alertes ? `${message}. ${alertes}` : message };
+}
 
 async function mettreImage(id: number, imageFiche: string | null = null) {
   const p = lireProduit(base(), id)!;
@@ -98,8 +115,7 @@ export async function actionReleve(produitId: number, _: EtatFormulaire, d: Form
   if (!saisie.ok) return saisie;
   if (!lireProduit(base(), produitId)) return DISPARU;
   enregistrerReleve(base(), produitId, saisie.valeur);
-  actualiser();
-  return { message: "Prix enregistré" };
+  return avecAlertes("Prix enregistré");
 }
 
 export async function actionSupprimerReleve(id: number) {
@@ -217,16 +233,48 @@ export async function actionSourceValeur(produitId: number, _: EtatFormulaire, d
   const choix = d.get("sourceValeur");
   if (choix !== "cardmarket" && choix !== "manuel") return { erreurs: { sourceValeur: "Choix inconnu" } };
   choisirSourceValeur(base(), produitId, choix);
-  actualiser();
-  return { message: "Choix enregistré" };
+  return avecAlertes("Choix enregistré");
 }
 
 /** licence null : relevé du jour des licences suivies. Sinon, catalogue complet de cette licence. */
 export async function actionRelever(licence: Licence | null): Promise<EtatFormulaire> {
   if (licence !== null && !LICENCES_CARDMARKET.includes(licence)) return DISPARU;
   const passages = await relever(base(), undefined, licence ? { licences: [licence], complet: true } : {});
-  actualiser();
+  const bilan = await avecAlertes(resumer(passages) ?? "Rien de nouveau chez Cardmarket");
   const erreurs = erreursDe(passages);
-  if (erreurs.length) return { erreurs: { general: erreurs.join(". ") } };
-  return { message: resumer(passages) ?? "Rien de nouveau chez Cardmarket" };
+  return erreurs.length ? { erreurs: { general: erreurs.join(". ") } } : bilan;
+}
+
+export async function actionCreerAlerte(produitId: number, _: EtatFormulaire, d: FormData): Promise<EtatFormulaire> {
+  const saisie = lire(schemaAlerte, champs(d));
+  if (!saisie.ok) return saisie;
+  if (!lireProduit(base(), produitId)) return DISPARU;
+  const r = creerAlerte(base(), produitId, saisie.valeur);
+  return r.ok ? avecAlertes("Alerte créée") : r;
+}
+
+export async function actionActiverAlerte(id: number, active: boolean): Promise<EtatFormulaire> {
+  activerAlerte(base(), id, active);
+  return avecAlertes(active ? "Reprise" : "En pause");
+}
+
+export async function actionSupprimerAlerte(id: number) {
+  supprimerAlerte(base(), id);
+  actualiser();
+}
+
+export async function actionVerifierAlertes(): Promise<EtatFormulaire> {
+  const v = await verifierAlertes(base());
+  actualiser();
+  const message = resumerVerification(v) ?? "Aucune alerte à envoyer";
+  return v.erreur ? { erreurs: { general: message } } : { message };
+}
+
+export async function actionEmailTest(): Promise<EtatFormulaire> {
+  const envoyer = envoyeur();
+  if (!envoyer) return { erreurs: { general: "L'email n'est pas configuré" } };
+  const erreur = await envoyerTest(base(), envoyer);
+  if (!erreur) return avecAlertes("Email envoyé, vérifie ta boîte de réception");
+  actualiser();
+  return { erreurs: { general: erreur } };
 }

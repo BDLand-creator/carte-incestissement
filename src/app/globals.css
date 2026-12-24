@@ -367,6 +367,25 @@ td.nombre small {
 [role="status"]:empty {
   position: absolute;
 }
+.rangee.fin {
+  justify-content: flex-end;
+}
+.lignes {
+  white-space: pre-line;
+}
+ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 22px;
+}
+pre {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--fond);
+  border-radius: 6px;
+}
 td form.rangee {
   justify-content: flex-end;
 }
